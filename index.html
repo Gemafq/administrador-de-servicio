@@ -1,0 +1,2225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Administrador de servicio laboratorios ópticos</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <!-- Librerías de Mapa con Clusterización -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <!-- Cluster CSS/JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+    <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+
+    <script src="https://cdn.sheetjs.com/xlsx-0.19.3/package/dist/xlsx.full.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; color: #1e293b; overflow-x: hidden; }
+        
+        /* Zonas Logísticas Badges */
+        .srv-local { background-color: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+        .srv-ground { background-color: #fffbeb; color: #b45309; border: 1px solid #fde68a; }
+        .srv-air { background-color: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; }
+        
+        /* Tabs Premium */
+        .tab-btn { color: #64748b; position: relative; overflow: hidden; }
+        .tab-btn:hover { color: #1e293b; }
+        .tab-btn.active { background-color: #ffffff; color: #1e40af; box-shadow: 0 4px 15px rgba(0, 0, 0, 0.05); border: 1px solid #e2e8f0; border-bottom: 2px solid #1e40af; }
+        
+        .sub-tab.active { background-color: #ffffff; color: #1e40af; border: 1px solid #e0e7ff; box-shadow: 0 4px 12px rgba(30, 64, 175, 0.1); font-weight: 700; }
+        .lab-btn.selected { background-color: #1e40af !important; color: white !important; box-shadow: 0 4px 10px rgba(30, 64, 175, 0.3); border: none !important; }
+
+        #map { height: 700px; width: 100%; border-radius: 1.5rem; z-index: 10; }
+        .full-text { white-space: normal; word-break: break-word; min-width: 220px; font-size: 0.75rem; line-height: 1.25rem; }
+        
+        /* Tooltips Mejorados */
+        .group:hover .tooltip-stats { opacity: 1; visibility: visible; transform: translateY(0) scale(1); }
+        .tooltip-stats { 
+            opacity: 0; 
+            visibility: hidden; 
+            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1); 
+            transform: translateY(10px) scale(0.98); 
+            z-index: 60; 
+            pointer-events: none;
+            width: 260px; 
+        }
+
+        .modal-overlay { background-color: rgba(15, 23, 42, 0.5); backdrop-filter: blur(4px); }
+        .config-slider { -webkit-appearance: none; width: 100%; height: 8px; border-radius: 5px; background: #e2e8f0; outline: none; opacity: 0.9; transition: opacity .2s; }
+        .config-slider:hover { opacity: 1; }
+        .config-slider::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 20px; height: 20px; border-radius: 50%; background: #1e40af; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .num-input { border: 1px solid #e2e8f0; border-radius: 0.5rem; padding: 0.25rem 0.5rem; font-weight: 700; color: #1e293b; width: 80px; text-align: center; transition: all 0.2s; }
+        .num-input:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.1); }
+        
+        /* Estilos Filtros */
+        .filter-select { background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 0.6rem; font-size: 0.75rem; font-weight: 500; color: #475569; width: 100%; outline: none; transition: all 0.2s ease; box-shadow: 0 1px 2px rgba(0,0,0,0.02); }
+        .filter-select:hover { border-color: #cbd5e1; }
+        .filter-select:focus { border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.15); }
+
+        .clean-select {
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6 9 12 15 18 9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 1rem center;
+            background-size: 1.2em;
+            padding-right: 3rem; /* Aumentado para evitar solapamiento */
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+        .custom-scroll::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 10px; }
+        .custom-scroll::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        thead.sticky-th th { position: sticky; top: 0; z-index: 20; background-color: #ffffff; }
+        .table-row-hover { transition: all 0.1s ease; }
+        .table-row-hover:hover { background-color: #f8fafc; z-index: 10; position: relative; }
+
+        /* CLUSTER DINÁMICO */
+        .marker-cluster-dynamic {
+            background-clip: padding-box;
+            border-radius: 50%;
+            text-align: center;
+            color: white;
+            font-weight: 800;
+            font-family: 'Inter', sans-serif;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            backdrop-filter: blur(2px);
+            border: 2px solid rgba(255,255,255,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .marker-cluster-dynamic span {
+            line-height: 1;
+        }
+
+        /* TOOLTIP MAPA ESTILIZADO */
+        .leaflet-tooltip.custom-map-tooltip {
+            background-color: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 0.75rem;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+            padding: 0;
+            color: #1e293b;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.75rem;
+            opacity: 1 !important;
+        }
+        .leaflet-tooltip-top:before, .leaflet-tooltip-bottom:before, .leaflet-tooltip-left:before, .leaflet-tooltip-right:before {
+            display: none; /* Quitar flecha por defecto para estilo limpio */
+        }
+
+        /* MINI MAPA HOVER STYLES */
+        #mini-map-container {
+            position: fixed;
+            width: 380px;
+            background: white;
+            border-radius: 1.5rem;
+            box-shadow: 0 20px 50px -10px rgba(0,0,0,0.4);
+            border: 1px solid #e2e8f0;
+            z-index: 9999;
+            opacity: 0;
+            visibility: hidden;
+            transition: opacity 0.2s, visibility 0.2s;
+            pointer-events: none;
+            overflow: hidden;
+        }
+        #mini-map-canvas {
+            height: 220px;
+            width: 100%;
+            background: #f8fafc;
+        }
+        .mini-map-label {
+            background: transparent;
+            border: none;
+            padding: 0;
+            font-size: 10px;
+            font-weight: 800;
+            color: #475569;
+            text-shadow: 0 0 3px #fff, 0 0 3px #fff;
+            white-space: nowrap;
+            box-shadow: none;
+        }
+
+        @media print { .no-print { display: none; } body { background: white; } }
+    </style>
+</head>
+<body class="antialiased selection:bg-indigo-100 selection:text-indigo-900 flex flex-col min-h-screen">
+
+    <!-- MINI MAPA FLOTANTE -->
+    <div id="mini-map-container">
+        <div id="mini-map-canvas"></div>
+        <div class="p-4 bg-white">
+            <h4 class="text-xs font-bold text-slate-800 mb-2 border-b border-slate-100 pb-2 flex items-center gap-2">
+                <i data-lucide="route" class="w-3 h-3 text-indigo-500"></i> Análisis de ruta
+            </h4>
+            <div id="mini-map-stats" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- MODAL DE PROGRESO -->
+    <div id="progressModal" class="fixed inset-0 modal-overlay z-[200] hidden flex items-center justify-center">
+        <div class="bg-white w-full max-w-md rounded-2xl shadow-2xl p-8 text-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600 mx-auto mb-4"></div>
+            <h3 class="text-lg font-bold text-slate-800 mb-2">Mejorando precisión...</h3>
+            <p class="text-sm text-slate-500 mb-6">Consultando ubicaciones para mayor exactitud. Por favor espera.</p>
+            <div class="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden mb-2">
+                <div id="geoProgressBar" class="h-full bg-indigo-600 rounded-full transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <p id="geoProgressText" class="text-xs font-bold text-slate-400">0%</p>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIGURACIÓN -->
+    <div id="configModal" class="fixed inset-0 modal-overlay z-[100] hidden flex items-center justify-center transition-opacity opacity-0">
+        <div class="bg-white w-full max-w-lg rounded-[2rem] shadow-2xl border border-slate-100 p-8 transform scale-95 transition-transform duration-200 h-[90vh] overflow-y-auto custom-scroll" id="configContent">
+            <div class="flex justify-between items-center mb-8 sticky top-0 bg-white z-10 pb-4 border-b border-slate-100">
+                <h2 class="text-xl font-bold text-slate-800 flex items-center gap-3">
+                    <div class="bg-indigo-50 border border-indigo-100 p-2 rounded-xl text-indigo-600"><i data-lucide="settings-2" class="w-5 h-5"></i></div>
+                    Ajustes logísticos
+                </h2>
+                <button onclick="toggleConfig()" class="p-2 hover:bg-slate-100 rounded-full text-slate-400 hover:text-slate-600 transition-colors"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <div class="space-y-8">
+                <!-- Configuración de Radios -->
+                <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-slate-500 mb-4 tracking-wider uppercase">Radio de cobertura local (Zona 0)</h3>
+                    <div class="space-y-4">
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-400"></div>Valle de México</span>
+                            <div class="flex items-center gap-2">
+                                <input type="number" id="localRadVMX" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="500">
+                                <span class="text-[10px] font-bold text-slate-400">km</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-600"></div>Guadalajara</span>
+                            <div class="flex items-center gap-2">
+                                <input type="number" id="localRadGDL" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="500">
+                                <span class="text-[10px] font-bold text-slate-400">km</span>
+                            </div>
+                        </div>
+                        <div class="flex justify-between items-center">
+                            <span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-800"></div>Campus</span>
+                            <div class="flex items-center gap-2">
+                                <input type="number" id="localRadCMP" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="500">
+                                <span class="text-[10px] font-bold text-slate-400">km</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                 <div class="bg-blue-50/50 p-6 rounded-2xl border border-blue-100 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-blue-600 mb-4 flex items-center gap-2 tracking-wider uppercase"><i data-lucide="scale" class="w-3.5 h-3.5"></i> Fuerza de balanceo</h3>
+                    <div>
+                        <div class="flex justify-between items-center mb-4">
+                            <label class="text-sm font-semibold text-slate-700">Prioridad volumen vs distancia</label>
+                            <span class="text-[10px] font-bold text-blue-700 bg-white border border-blue-200 shadow-sm px-3 py-1.5 rounded-lg tracking-wide" id="lblBalanceStr">Equilibrado</span>
+                        </div>
+                        <input type="range" id="inputBalance" min="0" max="5" step="1" class="config-slider" style="background: #bfdbfe;">
+                    </div>
+                </div>
+                <div class="bg-slate-50 p-6 rounded-2xl border border-slate-200 shadow-sm">
+                    <h3 class="text-[10px] font-bold text-slate-500 mb-5 tracking-wider uppercase">Capacidad de producción diaria</h3>
+                    <div class="space-y-6">
+                        <div>
+                            <div class="flex justify-between items-center mb-2"><span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-400"></div>Valle de México</span><input type="number" id="numCapVMX" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="10000"></div>
+                            <input type="range" id="inputCapVMX" min="500" max="8000" step="50" class="config-slider" style="background: #e2e8f0;">
+                        </div>
+                        <div>
+                            <div class="flex justify-between items-center mb-2"><span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-600"></div>Guadalajara</span><input type="number" id="numCapGDL" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="10000"></div>
+                            <input type="range" id="inputCapGDL" min="500" max="8000" step="50" class="config-slider" style="background: #e2e8f0;">
+                        </div>
+                        <div>
+                            <div class="flex justify-between items-center mb-2"><span class="text-xs font-semibold text-slate-700 flex items-center gap-2"><div class="w-2 h-2 rounded-full bg-blue-800"></div>Campus</span><input type="number" id="numCapCMP" class="num-input bg-white border-slate-200 shadow-sm text-slate-700" min="0" max="10000"></div>
+                            <input type="range" id="inputCapCMP" min="500" max="8000" step="50" class="config-slider" style="background: #e2e8f0;">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="mt-8 flex justify-end gap-3 pt-6 sticky bottom-0 bg-white pb-2 border-t border-slate-100">
+                <button onclick="toggleConfig()" class="px-5 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition-colors">Cancelar</button>
+                <button onclick="saveConfig()" class="px-6 py-2.5 text-sm font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl shadow-sm transition-all">Guardar cambios</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Encabezado -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-50 no-print shadow-sm">
+        <div class="max-w-[1800px] mx-auto px-6 py-2.5 flex flex-col md:flex-row justify-between items-center gap-4">
+            <div class="flex items-center gap-2"> 
+                <div class="h-6 flex items-center justify-center"> 
+                    <img src="logosd.png" alt="CNR" class="h-3 w-auto object-contain opacity-80"> 
+                </div>
+                <div class="h-3 w-px bg-slate-200 hidden md:block"></div>
+                <div class="h-6 flex items-center justify-center"> 
+                    <img src="logo.png" alt="Salud Digna" class="h-5 w-auto object-contain opacity-90"> 
+                </div>
+                <div class="ml-1"> 
+                    <h1 class="text-xs font-bold text-slate-700 tracking-tight leading-none">Administrador de servicio laboratorios ópticos</h1>
+                    <p class="text-[9px] text-slate-400 font-medium mt-0.5">Plan maestro para asignación de clínicas</p>
+                </div>
+            </div>
+            
+            <nav class="flex bg-slate-50 p-1 rounded-xl gap-1 border border-slate-200/80">
+                <button onclick="switchTab('consulta')" id="tab-consulta" class="tab-btn active px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-2"><i data-lucide="list" class="w-3.5 h-3.5"></i> Directorio clínicas</button>
+                <button onclick="switchTab('comparativa')" id="tab-comparativa" class="tab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-2"><i data-lucide="split" class="w-3.5 h-3.5"></i> Comparativa de red</button>
+                <button onclick="switchTab('mapa')" id="tab-mapa" class="tab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all flex items-center gap-2"><i data-lucide="map" class="w-3.5 h-3.5"></i> Radar geográfico</button>
+            </nav>
+            
+            <div class="flex gap-2 items-center">
+                <div class="text-[9px] font-medium text-slate-500 bg-slate-50 px-2.5 py-1 rounded-lg border border-slate-200 flex items-center gap-1.5 cursor-help" title="Estado de conexión con Google Drive">
+                    <div id="syncDot" class="relative flex h-1.5 w-1.5">
+                      <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+                    </div>
+                    <span>Act:</span> <span id="lastSyncTime" class="text-slate-700 font-bold">...</span>
+                </div>
+                
+                <button onclick="toggleConfig()" class="bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:border-indigo-300 hover:bg-indigo-50 p-1.5 rounded-lg shadow-sm transition-all">
+                    <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+                </button>
+                <button onclick="exportToExcel()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-lg text-[10px] font-semibold transition-all flex items-center gap-1.5 shadow-sm">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i> Exportar
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT -->
+    <main class="max-w-[1800px] mx-auto px-6 py-6 flex-grow">
+        
+        <!-- SECCIÓN 1: CONSULTA GENERAL -->
+        <section id="view-consulta">
+            <!-- TARJETAS DE LABORATORIO Y TOTAL -->
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-5 mb-6">
+                
+                <!-- VMX Card (Blue 400 - Lightest) -->
+                <div class="bg-white p-5 rounded-[1.5rem] border border-slate-200 shadow-sm hover:shadow-md transition-all duration-300 relative group">
+                    <div class="flex justify-between items-start mb-4 relative z-10">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Valle de México</h3>
+                            <!-- ZONA PILLS VMX -->
+                            <div class="flex gap-1 mt-1.5">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[9px] font-bold text-slate-500">Centro</span>
+                                <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[9px] font-bold text-slate-500">Sur</span>
+                            </div>
+                        </div>
+                        <div class="bg-blue-50 p-2 rounded-xl">
+                             <i data-lucide="building-2" class="w-5 h-5 text-blue-400"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-6 relative z-10">
+                        <span id="stat-vmx" class="text-4xl font-bold text-slate-800 tracking-tight">0</span>
+                        <span class="text-[10px] text-slate-400 font-semibold">clínicas</span>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-end mb-1.5">
+                            <div><p class="text-[9px] text-slate-500 font-semibold">Vol. asignado</p><p class="text-xs font-bold text-slate-800" id="vol-vmx-txt">0</p></div>
+                            <div class="text-right"><p class="text-[9px] text-slate-400 font-medium">Capacidad</p><p class="text-[9px] font-bold text-slate-500" id="meta-vmx-txt">2,200</p></div>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                            <div id="prog-vmx" class="h-full bg-blue-400 rounded-full transition-all duration-500"></div>
+                        </div>
+                    </div>
+                    <div class="tooltip-stats absolute left-0 top-full mt-2 bg-white p-4 rounded-xl shadow-xl border border-slate-100 z-50">
+                          <div class="text-[10px] font-bold text-blue-500 bg-blue-50 p-1.5 rounded-lg text-center mb-3">DESGLOSE OPERATIVO</div>
+                          <div class="grid grid-cols-3 gap-2 text-center mb-4 pb-2 border-b border-slate-50">
+                            <div><div class="text-xs font-bold text-emerald-600" id="tip-vmx-z0">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Local</div></div>
+                            <div><div class="text-xs font-bold text-amber-600" id="tip-vmx-z1">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Terrestre</div></div>
+                            <div><div class="text-xs font-bold text-blue-600" id="tip-vmx-z2">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Aéreo</div></div>
+                          </div>
+                          <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">Concentración Regional</div>
+                          <div id="tip-vmx-regions" class="space-y-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- GDL Card (Blue 600 - Medium) -->
+                <div class="bg-white p-5 rounded-[1.5rem] border border-slate-200 shadow-sm hover:shadow-md transition-all duration-300 relative group">
+                      <div class="flex justify-between items-start mb-4 relative z-10">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Guadalajara</h3>
+                            <!-- ZONA PILLS GDL -->
+                            <div class="flex gap-1 mt-1.5">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[9px] font-bold text-slate-500">Bajío</span>
+                                <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[9px] font-bold text-slate-500">Norte</span>
+                            </div>
+                        </div>
+                        <div class="bg-blue-50 p-2 rounded-xl">
+                             <i data-lucide="building-2" class="w-5 h-5 text-blue-600"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-6 relative z-10">
+                        <span id="stat-gdl" class="text-4xl font-bold text-slate-800 tracking-tight">0</span>
+                        <span class="text-[10px] text-slate-400 font-semibold">clínicas</span>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-end mb-1.5">
+                            <div><p class="text-[9px] text-slate-500 font-semibold">Vol. asignado</p><p class="text-xs font-bold text-slate-800" id="vol-gdl-txt">0</p></div>
+                            <div class="text-right"><p class="text-[9px] text-slate-400 font-medium">Capacidad</p><p class="text-[9px] font-bold text-slate-500" id="meta-gdl-txt">1,400</p></div>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                            <div id="prog-gdl" class="h-full bg-blue-600 rounded-full transition-all duration-500"></div>
+                        </div>
+                    </div>
+                    <div class="tooltip-stats absolute left-0 top-full mt-2 bg-white p-4 rounded-xl shadow-xl border border-slate-100 z-50">
+                          <div class="text-[10px] font-bold text-blue-600 bg-blue-50 p-1.5 rounded-lg text-center mb-3">DESGLOSE OPERATIVO</div>
+                          <div class="grid grid-cols-3 gap-2 text-center mb-4 pb-2 border-b border-slate-50">
+                            <div><div class="text-xs font-bold text-emerald-600" id="tip-gdl-z0">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Local</div></div>
+                            <div><div class="text-xs font-bold text-amber-600" id="tip-gdl-z1">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Terrestre</div></div>
+                            <div><div class="text-xs font-bold text-blue-600" id="tip-gdl-z2">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Aéreo</div></div>
+                          </div>
+                          <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">Concentración Regional</div>
+                          <div id="tip-gdl-regions" class="space-y-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- CMP Card (Blue 800 - Darkest) -->
+                <div class="bg-white p-5 rounded-[1.5rem] border border-slate-200 shadow-sm hover:shadow-md transition-all duration-300 relative group">
+                      <div class="flex justify-between items-start mb-4 relative z-10">
+                        <div>
+                            <h3 class="text-lg font-bold text-slate-800">Campus</h3>
+                            <!-- ZONA PILLS CMP -->
+                            <div class="flex gap-1 mt-1.5">
+                                <span class="px-2 py-0.5 rounded-md bg-slate-50 border border-slate-100 text-[9px] font-bold text-slate-500">Noroeste</span>
+                            </div>
+                        </div>
+                        <div class="bg-blue-50 p-2 rounded-xl">
+                             <i data-lucide="building-2" class="w-5 h-5 text-blue-800"></i>
+                        </div>
+                    </div>
+                    <div class="flex items-baseline gap-1.5 mb-6 relative z-10">
+                        <span id="stat-cmp" class="text-4xl font-bold text-slate-800 tracking-tight">0</span>
+                        <span class="text-[10px] text-slate-400 font-semibold">clínicas</span>
+                    </div>
+                    <div class="relative z-10">
+                        <div class="flex justify-between items-end mb-1.5">
+                            <div><p class="text-[9px] text-slate-500 font-semibold">Vol. asignado</p><p class="text-xs font-bold text-slate-800" id="vol-cmp-txt">0</p></div>
+                            <div class="text-right"><p class="text-[9px] text-slate-400 font-medium">Capacidad</p><p class="text-[9px] font-bold text-slate-500" id="meta-cmp-txt">2,000</p></div>
+                        </div>
+                        <div class="w-full bg-slate-100 h-1.5 rounded-full overflow-hidden">
+                            <div id="prog-cmp" class="h-full bg-blue-800 rounded-full transition-all duration-500"></div>
+                        </div>
+                    </div>
+                    <div class="tooltip-stats absolute left-0 top-full mt-2 bg-white p-4 rounded-xl shadow-xl border border-slate-100 z-50">
+                          <div class="text-[10px] font-bold text-blue-900 bg-blue-50 p-1.5 rounded-lg text-center mb-3">DESGLOSE OPERATIVO</div>
+                          <div class="grid grid-cols-3 gap-2 text-center mb-4 pb-2 border-b border-slate-50">
+                            <div><div class="text-xs font-bold text-emerald-600" id="tip-cmp-z0">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Local</div></div>
+                            <div><div class="text-xs font-bold text-amber-600" id="tip-cmp-z1">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Terrestre</div></div>
+                            <div><div class="text-xs font-bold text-blue-600" id="tip-cmp-z2">0</div><div class="text-[8px] text-slate-400 font-semibold uppercase">Aéreo</div></div>
+                          </div>
+                          <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2 text-center">Concentración Regional</div>
+                          <div id="tip-cmp-regions" class="space-y-1.5"></div>
+                    </div>
+                </div>
+
+                <!-- Tarjeta Totales -->
+                <div class="bg-slate-50/50 p-5 rounded-[1.5rem] border border-slate-200 shadow-sm flex flex-col justify-center relative overflow-hidden h-full">
+                    <img src="image_7a78b3.png" class="absolute inset-0 w-full h-full object-contain opacity-40 p-4 grayscale pointer-events-none" alt="Mapa México Marca de Agua">
+                    
+                    <div class="relative z-10 pl-2">
+                        <p class="text-[9px] font-bold text-slate-400 mb-1 uppercase tracking-widest">TOTAL RED NACIONAL</p>
+                        <h3 class="text-xs font-bold text-slate-800">Cobertura de clínicas</h3>
+                        <div class="flex items-baseline gap-1.5 mt-3">
+                            <span id="total-sedes" class="text-4xl font-black text-slate-800 tracking-tight">0</span>
+                            <span class="text-[10px] font-semibold text-slate-500">activas</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm mb-6 no-print flex flex-col gap-4">
+                <!-- PANEL DE CONTROL -->
+                <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div class="flex items-center gap-3 w-full lg:w-1/2">
+                        <div class="relative w-full">
+                            <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                            <input type="text" id="search-consulta" oninput="handleSearch(this.value, 'consulta')" placeholder="Buscar por sucursal, región o estado..." 
+                                class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all font-medium text-xs">
+                        </div>
+                        <button onclick="toggleFilters('consulta')" id="btnFilters-consulta" class="bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center min-w-[3rem]" title="Mostrar Filtros">
+                            <i data-lucide="list-filter" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <div class="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-print border border-slate-200">
+                        <button onclick="filterLab('TODOS', 'consulta')" id="btn-lab-TODOS-consulta" class="lab-btn selected px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap">Toda la red</button>
+                        <button onclick="filterLab('VMX', 'consulta')" id="btn-lab-VMX-consulta" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Valle de México</button>
+                        <button onclick="filterLab('GDL', 'consulta')" id="btn-lab-GDL-consulta" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Guadalajara</button>
+                        <button onclick="filterLab('CMP', 'consulta')" id="btn-lab-CMP-consulta" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Campus</button>
+                    </div>
+                    <div class="text-[10px] font-medium text-slate-500 whitespace-nowrap bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                        Resultados: <span id="counter-consulta" class="text-indigo-600 font-bold">0</span>
+                    </div>
+                </div>
+                <!-- FILTROS (PUNTO 5 Y 7: TÍTULOS Y FILTROS LIMPIOS) -->
+                <div id="filters-consulta" class="hidden gap-4 pt-4 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Región</label><select id="zone-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todas</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Estado</label><select id="state-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Laboratorio</label><select id="lab-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Nivel de servicio</label><select id="service-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Proveedor</label><select id="provider-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Tiempo de entrega</label><select id="time-consulta" onchange="applyFilters('consulta')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-indigo-600 mb-1 block">Tipo de asignación</label>
+                            <select id="assignState-consulta" onchange="applyFilters('consulta')" class="filter-select border-indigo-200 bg-indigo-50/30 text-indigo-800">
+                                <option value="">Todos</option><option value="Natural">Natural</option><option value="Reasignado">Reasignado</option><option value="Forzado">Forzado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex justify-end mt-2">
+                        <button onclick="clearFilters('consulta')" class="text-[10px] font-semibold text-slate-500 hover:text-red-600 transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-red-50">
+                            <i data-lucide="filter-x" class="w-3 h-3"></i> Limpiar filtros
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABLA DIRECTORIO -->
+            <div class="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden flex flex-col">
+                <div class="overflow-x-auto overflow-y-auto max-h-[60vh] custom-scroll">
+                    <table class="w-full text-left border-collapse">
+                        <thead class="sticky-th">
+                            <tr class="border-b border-slate-200">
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase">Sucursal</th>
+                                <!-- PUNTO 5: Títulos de columna limpios -->
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center bg-slate-50 uppercase">Región</th>
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center uppercase">Estado</th>
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase">Domicilio</th>
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center uppercase">Laboratorio</th>
+                                <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center uppercase">Nivel de servicio</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-500 uppercase">Proveedor</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center uppercase">Tiempo SLA</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center bg-slate-50 uppercase">Vol. total</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center bg-slate-50 uppercase">Vol. procesado</th>
+                            <th class="px-6 py-4 text-[10px] font-bold text-slate-500 text-center bg-slate-50 uppercase">Vol. terminado</th>
+                        </tr>
+                    </thead>
+                    <tbody id="mainTable" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 2: COMPARATIVA LOGÍSTICA -->
+        <section id="view-comparativa" class="hidden">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
+                <!-- ZONA 0 -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between group hover:shadow-md hover:-translate-y-1 transition-all duration-300">
+                    <div>
+                        <span class="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded tracking-widest uppercase">Zona 0</span>
+                        <h3 class="text-sm font-bold text-slate-800 mt-2 mb-1">Entregas locales</h3>
+                        <div class="flex items-baseline gap-2">
+                            <span id="stat-z0" class="text-3xl font-bold text-slate-800">0</span><span class="text-xs text-slate-500 font-medium">clínicas</span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600 group-hover:scale-110 transition-transform">
+                        <i data-lucide="zap" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <!-- ZONA 1 -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between group hover:shadow-md hover:-translate-y-1 transition-all duration-300">
+                    <div>
+                        <span class="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded tracking-widest uppercase">Zona 1</span>
+                        <h3 class="text-sm font-bold text-slate-800 mt-2 mb-1">Terrestre</h3>
+                        <div class="flex items-baseline gap-2">
+                            <span id="stat-z1" class="text-3xl font-bold text-slate-800">0</span><span class="text-xs text-slate-500 font-medium">clínicas</span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-600 group-hover:scale-110 transition-transform">
+                        <i data-lucide="truck" class="w-6 h-6"></i>
+                    </div>
+                </div>
+                <!-- ZONA 2 -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex items-center justify-between group hover:shadow-md hover:-translate-y-1 transition-all duration-300">
+                    <div>
+                        <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded tracking-widest uppercase">Zona 2</span>
+                        <h3 class="text-sm font-bold text-slate-800 mt-2 mb-1">Aérea</h3>
+                        <div class="flex items-baseline gap-2">
+                            <span id="stat-z2" class="text-3xl font-bold text-slate-800">0</span><span class="text-xs text-slate-500 font-medium">clínicas</span>
+                        </div>
+                    </div>
+                    <div class="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600 group-hover:scale-110 transition-transform">
+                        <i data-lucide="plane" class="w-6 h-6"></i>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PANEL DE CONTROL INDEPENDIENTE: COMPARATIVA -->
+            <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm mb-6 no-print flex flex-col gap-4">
+                <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div class="flex items-center gap-3 w-full lg:w-1/2">
+                        <div class="relative w-full">
+                            <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                            <input type="text" id="search-comparativa" oninput="handleSearch(this.value, 'comparativa')" placeholder="Buscar por sucursal..." 
+                                class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all font-medium text-xs">
+                        </div>
+                        <button onclick="toggleFilters('comparativa')" id="btnFilters-comparativa" class="bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center min-w-[3rem]" title="Mostrar Filtros">
+                            <i data-lucide="list-filter" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-print border border-slate-200">
+                        <button onclick="filterLab('TODOS', 'comparativa')" id="btn-lab-TODOS-comparativa" class="lab-btn selected px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap">Toda la red</button>
+                        <button onclick="filterLab('VMX', 'comparativa')" id="btn-lab-VMX-comparativa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Valle de México</button>
+                        <button onclick="filterLab('GDL', 'comparativa')" id="btn-lab-GDL-comparativa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Guadalajara</button>
+                        <button onclick="filterLab('CMP', 'comparativa')" id="btn-lab-CMP-comparativa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Campus</button>
+                    </div>
+                </div>
+
+                <!-- FILTROS COMPARATIVA (PUNTO 7: TÍTULOS LIMPIOS) -->
+                <div id="filters-comparativa" class="hidden gap-4 pt-4 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Región</label><select id="zone-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todas</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Estado</label><select id="state-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Laboratorio</label><select id="lab-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Nivel de servicio</label><select id="service-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Proveedor</label><select id="provider-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Tiempo de entrega</label><select id="time-comparativa" onchange="applyFilters('comparativa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-indigo-600 mb-1 block">Tipo de asignación</label>
+                            <select id="assignState-comparativa" onchange="applyFilters('comparativa')" class="filter-select border-indigo-200 bg-indigo-50/30 text-indigo-800">
+                                <option value="">Todos</option><option value="Natural">Natural</option><option value="Reasignado">Reasignado</option><option value="Forzado">Forzado</option>
+                            </select>
+                        </div>
+                    </div>
+                    
+                    <div class="flex justify-end mt-2">
+                        <button onclick="clearFilters('comparativa')" class="text-[10px] font-semibold text-slate-500 hover:text-red-600 transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-red-50">
+                            <i data-lucide="filter-x" class="w-3 h-3"></i> Limpiar filtros
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- TABLA COMPARATIVA -->
+            <div class="bg-white p-2 rounded-3xl border border-slate-200 shadow-sm overflow-hidden relative">
+                <div class="flex flex-col lg:flex-row justify-between items-start lg:items-center px-6 pt-5 pb-3 gap-4">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-800">Matriz de decisión logística</h2>
+                        <p class="text-slate-500 text-[10px] font-medium mt-0.5">Evaluación automática vs asignación manual</p>
+                    </div>
+                    <div class="flex bg-slate-50 p-1.5 rounded-xl border border-slate-200">
+                        <button onclick="switchComparisonView('detallado')" id="sub-detallado" class="sub-tab active px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all">Vista detallada</button>
+                        <button onclick="switchComparisonView('resumido')" id="sub-resumido" class="sub-tab px-4 py-1.5 rounded-lg text-[10px] font-semibold text-slate-500 transition-all hover:text-slate-800">Por estado</button>
+                        <button onclick="switchComparisonView('resumido-zona')" id="sub-resumido-zona" class="sub-tab px-4 py-1.5 rounded-lg text-[10px] font-semibold text-slate-500 transition-all hover:text-slate-800">Por región</button>
+                    </div>
+                </div>
+                
+                <div class="overflow-auto max-h-[60vh] custom-scroll border-t border-slate-100 p-2">
+                    <table class="w-full text-left border-separate" style="border-spacing: 0 0.5rem;">
+                        <thead id="comparisonHead" class="sticky-th shadow-sm rounded-xl"></thead>
+                        <tbody id="comparisonTable" class="text-sm font-medium"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- SECCIÓN 3: MAPA DE RED -->
+        <section id="view-mapa" class="hidden">
+            <!-- PANEL DE CONTROL INDEPENDIENTE: MAPA -->
+            <div class="bg-white p-5 rounded-3xl border border-slate-200 shadow-sm mb-6 no-print flex flex-col gap-4">
+                <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
+                    <div class="flex items-center gap-3 w-full lg:w-1/2">
+                        <div class="relative w-full">
+                            <i data-lucide="search" class="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400"></i>
+                            <input type="text" id="search-mapa" oninput="handleSearch(this.value, 'mapa')" placeholder="Buscar por sucursal, región o estado..." 
+                                class="w-full pl-11 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-100 focus:border-indigo-400 transition-all font-medium text-xs">
+                        </div>
+                        
+                        <button onclick="geocodeAddresses()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl text-xs font-semibold transition-all flex items-center justify-center gap-2 shadow-sm min-w-fit" title="Optimizar geolocalización">
+                            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+                            <span class="hidden sm:inline">Mejorar precisión</span>
+                        </button>
+
+                        <button onclick="toggleFilters('mapa')" id="btnFilters-mapa" class="bg-white border border-slate-200 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 p-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center min-w-[3rem]">
+                            <i data-lucide="list-filter" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <div class="flex gap-2 p-1 bg-slate-100 rounded-xl overflow-x-auto no-print border border-slate-200">
+                        <button onclick="filterLab('TODOS', 'mapa')" id="btn-lab-TODOS-mapa" class="lab-btn selected px-4 py-1.5 rounded-lg text-[11px] font-semibold transition-all whitespace-nowrap">Toda la red</button>
+                        <button onclick="filterLab('VMX', 'mapa')" id="btn-lab-VMX-mapa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Valle de México</button>
+                        <button onclick="filterLab('GDL', 'mapa')" id="btn-lab-GDL-mapa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Guadalajara</button>
+                        <button onclick="filterLab('CMP', 'mapa')" id="btn-lab-CMP-mapa" class="lab-btn px-4 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:text-slate-800 hover:bg-white transition-all whitespace-nowrap">Campus</button>
+                    </div>
+                </div>
+
+                <!-- PANEL DE FILTROS MAPA (PUNTO 7: TÍTULOS LIMPIOS) -->
+                <div id="filters-mapa" class="hidden gap-4 pt-4 border-t border-slate-100 animate-in fade-in slide-in-from-top-2 duration-200">
+                    <div class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-7 gap-4">
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Región</label><select id="zone-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todas</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Estado</label><select id="state-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Laboratorio</label><select id="lab-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Nivel de servicio</label><select id="service-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Proveedor</label><select id="provider-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-slate-500 mb-1 block">Tiempo de entrega</label><select id="time-mapa" onchange="applyFilters('mapa')" class="filter-select"><option value="">Todos</option></select></div>
+                        <div><label class="text-[10px] font-semibold text-indigo-600 mb-1 block">Tipo de asignación</label>
+                            <select id="assignState-mapa" onchange="applyFilters('mapa')" class="filter-select border-indigo-200 bg-indigo-50/30 text-indigo-800">
+                                <option value="">Todos</option><option value="Natural">Natural</option><option value="Reasignado">Reasignado</option><option value="Forzado">Forzado</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex justify-end mt-2">
+                        <button onclick="clearFilters('mapa')" class="text-[10px] font-semibold text-slate-500 hover:text-red-600 transition-colors flex items-center gap-1.5 px-3 py-1.5 rounded-lg hover:bg-red-50">
+                            <i data-lucide="filter-x" class="w-3 h-3"></i> Limpiar filtros
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="map-container" class="relative shadow-sm border-[6px] border-white rounded-[2rem] overflow-hidden">
+                <div id="map"></div>
+                <!-- LEYENDA FLOTANTE -->
+                <div class="absolute bottom-6 left-6 bg-white/95 backdrop-blur-md p-5 rounded-2xl shadow-lg border border-slate-100 min-w-[180px] z-[400]">
+                    <h4 class="text-[10px] font-bold text-slate-500 mb-3 text-center border-b border-slate-100 pb-2 uppercase">Laboratorios</h3>
+                    <div class="space-y-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-3.5 h-3.5 rounded-full bg-blue-400 shadow-sm border border-white"></div>
+                            <span class="text-xs font-semibold text-slate-700">Valle de México</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <div class="w-3.5 h-3.5 rounded-full bg-blue-600 shadow-sm border border-white"></div>
+                            <span class="text-xs font-semibold text-slate-700">Guadalajara</span>
+                        </div>
+                        <div class="flex items-center gap-3">
+                            <!-- CAMBIO: Color actualizado a Azul Marino (Indigo/Navy) -->
+                            <div class="w-3.5 h-3.5 rounded-full bg-blue-800 shadow-sm border border-white"></div>
+                            <span class="text-xs font-semibold text-slate-700">Campus</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script>
+        // CONFIGURACIÓN CON MEMORIA
+        const CONFIG_STORAGE_KEY = 'optica_config_v4'; 
+        const DATA_STORAGE_KEY = 'optica_data_v3'; 
+        
+        // --- ⚙️ ENLACE DEL GOOGLE DRIVE CSV ⚙️ ---
+        const GOOGLE_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vSqz8vxvT1UcfMN0N_M_HfJS1fDUOupjKxjFUXJLnFVjYF7NFHnM4SIqxpt-tvslzX5uhGHa0dnLJdT/pub?output=csv";
+
+        // VALORES POR DEFECTO
+        const defaultConfig = {
+            localRadius: { VMX: 20, GDL: 25, CMP: 70 }, 
+            goals: { VMX: 2200, GDL: 1400, CMP: 2000 },
+            balanceFactor: 5 
+        };
+
+        let appConfig = { ...defaultConfig };
+        let shapesLayer = null; 
+
+        const savedConfig = localStorage.getItem(CONFIG_STORAGE_KEY);
+        if (savedConfig) {
+            try { 
+                const parsed = JSON.parse(savedConfig);
+                if (typeof parsed.localRadius === 'number') {
+                    parsed.localRadius = { VMX: parsed.localRadius, GDL: parsed.localRadius, CMP: parsed.localRadius };
+                }
+                appConfig = parsed; 
+            } catch (e) { console.error("Error config", e); }
+        } else {
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(appConfig));
+        }
+
+        // --- 1. DATOS CONSTANTES (MOVIDOS AL INICIO PARA EVITAR ERRORES DE REFERENCIA) ---
+        const baseClinics = [
+            ["ACAPULCO","SUR","GUERRERO","AV. CUAUHTÉMOC #123, COL. PROGRESO", 120, 100, 20]
+        ];
+
+        // VMX = Sky-400 (#38bdf8), GDL = Blue-600 (#2563eb), CMP = Indigo-900 (#312e81)
+        const labs = {
+            "CMP": { name: "Campus", pos: [24.805, -107.41], location: "Culiacán, Sinaloa", color: '#1e40af' }, // Blue 800 (Dark)
+            "GDL": { name: "Guadalajara", pos: [20.60, -103.35], location: "Guadalajara, Jalisco", color: '#2563eb' }, // Blue 600 (Medium)
+            "VMX": { name: "Valle de México", pos: [19.54, -99.19], location: "Tlalnepantla, Edomex", color: '#60a5fa' } // Blue 400 (Light)
+        };
+
+        const geoCoords = {
+            "SINALOA": [24.80, -107.39], "JALISCO": [20.65, -103.34], "ESTADO DE MEXICO": [19.54, -99.19],
+            "GUERRERO": [16.85, -99.82], "AGUASCALIENTES": [21.88, -102.28], "CIUDAD DE MEXICO": [19.43, -99.13],
+            "NUEVO LEON": [25.68, -100.31], "GUANAJUATO": [20.52, -100.81], "CHIHUAHUA": [28.63, -106.06],
+            "SONORA": [29.07, -110.95], "YUCATAN": [20.96, -89.59], "PUEBLA": [19.04, -98.20],
+            "BAJA CALIFORNIA": [32.51, -117.03], "TABASCO": [17.98, -92.93], "ZACATECAS": [22.77, -102.58], 
+            "TAMAULIPAS": [23.73, -99.14], "CHIAPAS": [16.75, -93.11], "VERACRUZ": [19.17, -96.13],
+            "SAN LUIS POTOSI": [22.15, -100.98], "MICHOACAN": [19.70, -101.19], "COLIMA": [19.24, -103.72],
+            "NAYARIT": [21.50, -104.89], "TLAXCALA": [19.31, -98.23], "MORELOS": [18.92, -99.23], 
+            "COAHUILA": [25.43, -100.99], "QUERETARO": [20.58, -100.38], "QUINTANA ROO": [21.16, -86.85],
+            "CAMPECHE": [19.83, -90.53], "DURANGO": [24.02, -104.65], "HIDALGO": [20.10, -98.75],
+            "OAXACA": [17.07, -96.72], "BAJA CALIFORNIA SUR": [24.14, -110.31]
+        };
+
+        const cityCoords = {
+            "TIJUANA": [32.51, -117.03], // Prioridad para corrección Tijuana
+            "MONTERREY": [25.68, -100.31], "APODACA": [25.78, -100.19], "SAN PEDRO GARZA GARCIA": [25.65, -100.40],
+            "GUADALUPE": [25.68, -100.26], "SAN NICOLAS DE LOS GARZA": [25.75, -100.29], "ESCOBEDO": [25.79, -100.32],
+            "SANTA CATARINA": [25.67, -100.46], "GUADALAJARA": [20.65, -103.34], "ZAPOPAN": [20.72, -103.39],
+            "TLAQUEPAQUE": [20.64, -103.30], "TONALA": [20.62, -103.24],
+            "MEXICALI": [32.62, -115.45], "CANCUN": [21.16, -86.85], "PLAYA DEL CARMEN": [20.62, -87.07],
+            "MERIDA": [20.96, -89.59], "PUEBLA": [19.04, -98.20], "LEON": [21.12, -101.68],
+            "VERACRUZ": [19.17, -96.13], "XALAPA": [19.54, -96.92], "COATZACOALCOS": [18.15, -94.44],
+            "VILLAHERMOSA": [17.98, -92.93], "CULIACAN": [24.80, -107.39], "MAZATLAN": [23.24, -106.42],
+            "LOS MOCHIS": [25.79, -108.99], "HERMOSILLO": [29.07, -110.95], "DURANGO": [24.02, -104.65],
+            "GOMEZ PALACIO": [25.56, -103.49], "TORREON": [25.54, -103.40], "SALTILLO": [25.43, -100.99],
+            "SAN LUIS POTOSI": [22.15, -100.98], "QUERETARO": [20.58, -100.38], "AGUASCALIENTES": [21.88, -102.28],
+            "ACAPULCO": [16.85, -99.82], "CUERNAVACA": [18.92, -99.23], "TOLUCA": [19.28, -99.65], "PACHUCA": [20.10, -98.75],
+            "CHIHUAHUA": [28.632996, -106.069100], "CIUDAD JUAREZ": [31.73, -106.48], "DELICIAS": [28.19, -105.47], "PARRAL": [26.93, -105.66],
+            "REYNOSA": [26.09, -98.27], "MATAMOROS": [25.86, -97.50], "NUEVO LAREDO": [27.47, -99.50], "TAMPICO": [22.23, -97.86],
+            "CIUDAD VICTORIA": [23.73, -99.14], "TEPIC": [21.50, -104.89], "COLIMA": [19.24, -103.72], "ZACATECAS": [22.77, -102.58],
+            "PIEDRAS NEGRAS": [28.70, -100.52], "MONCLOVA": [26.92, -101.42]
+        };
+
+        const cpCoords = {
+            "01": [19.43, -99.13], "02": [19.45, -99.15], "03": [19.40, -99.15], "04": [19.35, -99.15], "05": [19.38, -99.25], 
+            "06": [19.42, -99.16], "07": [19.48, -99.12], "08": [19.40, -99.10], "09": [19.38, -99.08], "10": [19.30, -99.20], 
+            "11": [19.40, -99.20], "12": [19.30, -99.10], "13": [19.30, -99.05], "14": [19.28, -99.15], "15": [19.43, -99.08], 
+            "16": [19.40, -99.10], "20": [21.88, -102.28], "21": [32.62, -115.45], "22": [32.51, -117.03], "23": [24.14, -110.31], 
+            "24": [19.83, -90.53], "25": [25.43, -100.99], "26": [28.70, -100.52], "27": [26.92, -101.42], "28": [19.24, -103.72], 
+            "29": [16.75, -93.11], "30": [16.90, -92.10], "31": [28.63, -106.06], "32": [31.74, -106.48], "33": [27.50, -105.00], 
+            "34": [24.02, -104.65], "35": [25.56, -103.49], "36": [21.01, -101.25], "37": [21.12, -101.68], "38": [20.52, -100.81], 
+            "39": [16.85, -99.82], "40": [17.55, -99.50], "41": [17.64, -101.55], "42": [20.10, -98.75], "43": [20.00, -99.00], 
+            "44": [20.65, -103.34], "45": [20.72, -103.39], "46": [20.65, -103.34], "47": [21.25, -102.25], "48": [19.70, -104.00], 
+            "49": [19.70, -103.50], "50": [19.28, -99.65], "51": [19.28, -99.65], "52": [19.50, -99.00], "53": [19.54, -99.25], 
+            "54": [19.55, -99.20], "55": [19.60, -99.05], "56": [19.40, -98.90], "57": [19.70, -99.00], "58": [19.70, -101.19], 
+            "59": [20.00, -102.00], "60": [19.40, -102.05], "61": [19.41, -100.35], "62": [18.92, -99.23], "63": [21.50, -104.89], 
+            "64": [25.68, -100.31], "65": [25.68, -100.31], "66": [25.75, -100.29], "67": [25.79, -100.32], "68": [17.07, -96.72], 
+            "69": [17.00, -96.50], "70": [16.50, -95.00], "71": [17.00, -96.00], "72": [19.04, -98.20], "73": [19.00, -98.00], 
+            "74": [18.50, -97.50], "76": [20.58, -100.38], "77": [21.16, -86.85], "78": [22.15, -100.98], "79": [21.90, -99.00], 
+            "80": [24.80, -107.39], "81": [25.79, -108.99], "82": [23.24, -106.42], "83": [29.07, -110.95], "84": [28.00, -111.00], 
+            "85": [27.48, -109.93], "86": [17.98, -92.93], "87": [23.73, -99.14], "88": [26.05, -98.29], "89": [22.29, -97.86], 
+            "90": [19.31, -98.23], "91": [19.54, -96.92], "92": [19.17, -96.13], "93": [20.50, -97.50], "94": [18.85, -97.10], 
+            "95": [18.50, -95.50], "96": [18.15, -94.44], "97": [20.96, -89.59], "98": [22.77, -102.58], "99": [23.00, -103.00]
+        };
+
+        const stateAbbreviations = {
+            "AGS": "AGUASCALIENTES", "BC": "BAJA CALIFORNIA", "BCS": "BAJA CALIFORNIA SUR", "CAMP": "CAMPECHE", "COAH": "COAHUILA", "COL": "COLIMA", "CHIS": "CHIAPAS", "CHI": "CHIHUAHUA", "CHIH": "CHIHUAHUA", "CDMX": "CIUDAD DE MEXICO", "DF": "CIUDAD DE MEXICO", "DGO": "DURANGO", "GTO": "GUANAJUATO", "GRO": "GUERRERO", "HGO": "HIDALGO", "JAL": "JALISCO", "MEX": "ESTADO DE MEXICO", "EDO MEX": "ESTADO DE MEXICO", "MICH": "MICHOACAN", "MOR": "MORELOS", "NAY": "NAYARIT", "NL": "NUEVO LEON", "OAX": "OAXACA", "PUE": "PUEBLA", "QRO": "QUERETARO", "Q ROO": "QUINTANA ROO", "QROO": "QUINTANA ROO", "SLP": "SAN LUIS POTOSI", "SIN": "SINALOA", "SON": "SONORA", "TAB": "TABASCO", "TAM": "TAMAULIPAS", "TAMPS": "TAMAULIPAS", "TLAX": "TLAXCALA", "VER": "VERACRUZ", "YUC": "YUCATAN", "ZAC": "ZACATECAS"
+        };
+
+        // --- 2. FUNCIONES AUXILIARES DE TEXTO ---
+        function removeAccents(str) {
+            return str.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+        }
+
+        function toTitleCase(str) {
+            return str.toLowerCase().replace(/(?:^|[\s-/.,])\S/g, function(match) {
+                return match.toUpperCase();
+            });
+        }
+
+        function formatText(str) {
+            if (!str) return '';
+            let cleaned = str.toString().replace(/\s+/g, ' ').trim();
+            let titleCased = toTitleCase(cleaned);
+            const lowers = ['el', 'la', 'los', 'las', 'de', 'del', 'y', 'en', 'a', 'por', 'con', 'sin', 'para', 'c.p.'];
+            return titleCased.split(' ').map((word, index) => {
+                if (index > 0 && lowers.includes(word.toLowerCase())) return word.toLowerCase();
+                return word;
+            }).join(' ');
+        }
+
+        function cleanAddress(addr) {
+            if (!addr) return '';
+            let cleaned = addr.replace(/\s*[,.-]*\s*(entre\b|e\/|esquina\b|esq\.?|frente a\b|a un costado\b|cruz con\b|cruzando\b).*$/i, '').trim();
+            return formatText(cleaned);
+        }
+
+        function cleanForGeocoding(addr, state) {
+            const cpMatch = addr.match(/\b\d{5}\b/);
+            if (cpMatch) {
+                return `${cpMatch[0]}, ${state}, Mexico`;
+            }
+            
+            let q = addr.replace(/[,.-]/g, ' ')
+                        .replace(/\s*(entre\b|e\/|esquina\b|esq\.?|frente a\b|a un costado\b|cruz con\b|cruzando\b).*$/i, '')
+                        .replace(/col\.?\s+/i, '')
+                        .replace(/#/g, '')
+                        .trim();
+            return `${q}, ${state}, Mexico`;
+        }
+
+        function calcRealDist(lat1, lon1, lat2, lon2) {
+            const R = 6371; 
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat/2) * Math.sin(dLat/2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLon/2) * Math.sin(dLon/2);
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a));
+            return Math.round(R * c);
+        }
+        
+        function getLogisticsTime(dist, zone) {
+            if (zone === "Zona 0") {
+               const transit = dist / 25; 
+               const total = Math.max(3, transit + 3); 
+               return { val: total, str: total.toFixed(1) + " h", cls: "Mismo día" };
+            }
+            if (zone === "Zona 2") {
+               return { val: 24, str: "24 h (vuelo)", cls: "24 h" };
+            }
+            const roadDist = dist * 1.35;
+            let hours = (roadDist / 65) + 4;
+            if (hours > 10) hours += 12; 
+            const cls = hours <= 24 ? "24 h" : "48 h";
+            return { val: hours, str: Math.round(hours) + " h", cls: cls };
+        }
+
+        function calcTravelTime(dist, zone) {
+            const t = getLogisticsTime(dist, zone);
+            return { exact: t.str, cls: t.cls };
+        }
+
+        function getTimeVal(dist, labCode) {
+            const radius = appConfig.localRadius[labCode] || 25;
+            const zone = dist <= radius ? "Zona 0" : "Zona 1";
+            return getLogisticsTime(dist, zone).val;
+        }
+
+        function getLabColor(l) { 
+            return l === 'VMX' ? 'bg-blue-50 text-blue-500 border-blue-200 shadow-sm' 
+                 : (l === 'GDL' ? 'bg-blue-100 text-blue-700 border-blue-300 shadow-sm' 
+                 : 'bg-blue-200 text-blue-900 border-blue-400 shadow-sm'); 
+        }
+        function getPIcon(p) { return p.toLowerCase().includes('propia') ? 'bike' : (p.toLowerCase().includes('local') ? 'bike' : (p.toLowerCase().includes('dhl') ? 'plane' : 'truck')); }
+
+        // --- 3. LÓGICA DE DATOS ---
+        async function loadFromGoogleDrive() {
+            if (!GOOGLE_SHEET_CSV_URL || GOOGLE_SHEET_CSV_URL === "PEGAR_TU_ENLACE_CSV_AQUI") return;
+
+            const syncDot = document.getElementById('syncDot');
+            if(syncDot) syncDot.classList.add('animate-pulse');
+
+            try {
+                let response;
+                try {
+                    response = await fetch(GOOGLE_SHEET_CSV_URL, { cache: 'no-store' });
+                } catch (fetchError) {
+                    const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(GOOGLE_SHEET_CSV_URL);
+                    response = await fetch(proxyUrl, { cache: 'no-store' });
+                }
+
+                if (!response.ok) throw new Error("Error HTTP: " + response.status);
+                
+                const arrayBuffer = await response.arrayBuffer();
+                const text = new TextDecoder('utf-8').decode(arrayBuffer);
+                const workbook = XLSX.read(text, {type: 'string'});
+                const firstSheetName = workbook.SheetNames[0];
+                const worksheet = workbook.Sheets[firstSheetName];
+                const jsonData = XLSX.utils.sheet_to_json(worksheet, {header: 1});
+
+                if (jsonData.length > 1) {
+                    processImportedData(jsonData);
+                    const now = new Date();
+                    const options = { day: 'numeric', month: 'short' };
+                    const dateStr = now.toLocaleDateString('es-MX', options);
+                    const timeStr = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                    
+                    const today = new Date();
+                    const isToday = now.getDate() === today.getDate() && now.getMonth() === today.getMonth() && now.getFullYear() === today.getFullYear();
+                    
+                    const finalStr = isToday ? `Hoy ${timeStr}` : `${dateStr} ${timeStr}`;
+                    document.getElementById('lastSyncTime').textContent = finalStr;
+                }
+            } catch (error) {
+                console.error("Error al cargar desde Google Drive:", error);
+                document.getElementById('lastSyncTime').textContent = "Desconectado";
+                document.getElementById('lastSyncTime').classList.add("text-red-500");
+                if(syncDot) syncDot.querySelector('.relative.inline-flex').classList.replace("bg-emerald-500", "bg-red-500");
+                if(syncDot) syncDot.querySelector('.animate-ping').classList.add("hidden");
+            } finally {
+                if(syncDot) syncDot.classList.remove('animate-pulse');
+            }
+        }
+
+        function processImportedData(rows) {
+            const headers = rows[0].map(h => h.toString().toLowerCase());
+            let idxName = -1, idxZone = -1, idxState = -1, idxAddr = -1;
+            let idxVolTot = -1, idxVolProc = -1, idxVolTerm = -1;
+            let idxLat = -1, idxLon = -1;
+
+            headers.forEach((h, i) => {
+                if (idxName === -1 && (h.includes("sucursal") || h.includes("nombre"))) idxName = i;
+                if (idxZone === -1 && (h === "zona" || h.includes("region"))) idxZone = i;
+                if (idxState === -1 && (h.includes("estado") || h.includes("provincia"))) idxState = i;
+                if (idxAddr === -1 && (h.includes("dirección") || h.includes("domicilio") || h.includes("calle"))) idxAddr = i;
+                if (h.includes("total") || h.includes("volumen total")) idxVolTot = i;
+                if (h.includes("procesada") || h.includes("proceso")) idxVolProc = i;
+                if (h.includes("terminada") || h.includes("final")) idxVolTerm = i;
+                if (h.includes("latitud") || h === "lat") idxLat = i;
+                if (h.includes("longitud") || h.includes("lon") || h === "lng") idxLon = i;
+            });
+
+            if (idxZone === -1) { headers.forEach((h, i) => { if (h.includes("zona") || h.includes("región")) idxZone = i; }); }
+
+            const newClinics = [];
+            for (let i = 1; i < rows.length; i++) {
+                const row = rows[i];
+                if (row.length === 0) continue; 
+                
+                const name = row[idxName] ? row[idxName].toString() : `Sucursal ${i}`;
+                const zone = (idxZone !== -1 && row[idxZone]) ? row[idxZone].toString() : "N/A"; 
+                const state = (idxState !== -1 && row[idxState]) ? row[idxState].toString().trim() : "DESCONOCIDO";
+                const addr = (idxAddr !== -1 && row[idxAddr]) ? row[idxAddr].toString() : "Sin dirección";
+                
+                const vTot = (idxVolTot !== -1 && row[idxVolTot]) ? parseInt(row[idxVolTot]) || 0 : 0;
+                const vProc = (idxVolProc !== -1 && row[idxVolProc]) ? parseInt(row[idxVolProc]) || 0 : 0;
+                const vTerm = (idxVolTerm !== -1 && row[idxVolTerm]) ? parseInt(row[idxVolTerm]) || 0 : 0;
+
+                const latRaw = (idxLat !== -1 && row[idxLat]) ? parseFloat(row[idxLat]) : null;
+                const lonRaw = (idxLon !== -1 && row[idxLon]) ? parseFloat(row[idxLon]) : null;
+
+                newClinics.push([name, zone, state, addr, vTot, vProc, vTerm, latRaw, lonRaw]);
+            }
+
+            clinicsMaster = newClinics;
+            calculateAssignments(); 
+            localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(clinicsMaster));
+            populateFilters(); 
+            updateSummaries(); renderList(); renderComp();
+            if (activeTab === 'mapa') drawMap();
+        }
+
+        async function geocodeAddresses() {
+            const progressModal = document.getElementById('progressModal');
+            const progressBar = document.getElementById('geoProgressBar');
+            const progressText = document.getElementById('geoProgressText');
+            
+            progressModal.classList.remove('hidden');
+            let processed = 0; const total = clinicsMaster.length; let updatedCount = 0;
+            
+            for (let i = 0; i < total; i++) {
+                if (clinicsMaster[i][7] && clinicsMaster[i][8]) {
+                    processed++; continue;
+                }
+
+                const item = clinicsMaster[i];
+                const address = item[3]; 
+                const state = item[2];    
+                
+                const query = cleanForGeocoding(address, state);
+                
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=1`, {
+                        headers: { "User-Agent": "OpticaLogisticsApp/3.0" }
+                    });
+                    const data = await response.json();
+                    
+                    if (data && data.length > 0) {
+                        clinicsMaster[i][7] = parseFloat(data[0].lat); 
+                        clinicsMaster[i][8] = parseFloat(data[0].lon); 
+                        updatedCount++;
+                    }
+                } catch (e) { console.error("Error geocodificando", e); }
+
+                processed++;
+                progressBar.style.width = `${Math.round((processed / total) * 100)}%`;
+                progressText.innerText = `Procesando ${processed} de ${total}`;
+                await new Promise(r => setTimeout(r, 1100)); // Límite de API Nominatim
+            }
+            
+            localStorage.setItem(DATA_STORAGE_KEY, JSON.stringify(clinicsMaster));
+            calculateAssignments(); updateSummaries(); renderList(); renderComp();
+            if(activeTab === 'mapa') drawMap();
+            
+            setTimeout(() => {
+                progressModal.classList.add('hidden');
+                alert(`Geocodificación completada. Se actualizaron ${updatedCount} ubicaciones exactas.`);
+            }, 500);
+        }
+
+        // Estado Global
+        let clinicsMaster = [];
+        let optimizedAssignments = {}; 
+        let labVolumeStats = { VMX: 0, GDL: 0, CMP: 0 }; 
+
+        const storedData = localStorage.getItem(DATA_STORAGE_KEY);
+        if (storedData) { try { clinicsMaster = JSON.parse(storedData); } catch(e) { clinicsMaster = [...baseClinics]; } }
+        else { clinicsMaster = [...baseClinics]; }
+        
+        let userSelections = {}; 
+        let activeTab = 'consulta';
+        let compView = 'detallado';
+        let mapObj = null;
+        let markersClusterGroup = null; 
+        
+        // ESTADO INDEPENDIENTE POR VISTA
+        let viewState = {
+            consulta: { query: '', labFilter: 'TODOS', filters: { zone: "", state: "", lab: "", service: "", provider: "", time: "", assignState: "" } },
+            comparativa: { query: '', labFilter: 'TODOS', filters: { zone: "", state: "", lab: "", service: "", provider: "", time: "", assignState: "" } },
+            mapa: { query: '', labFilter: 'TODOS', filters: { zone: "", state: "", lab: "", service: "", provider: "", time: "", assignState: "" } }
+        };
+
+        // Helper para crear el icono SVG de laboratorio (reutilizable)
+        function getLabIconSvg(color) {
+            return `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full bg-white rounded-full p-1.5 shadow-[0_5px_20px_rgba(0,0,0,0.3)]">
+                    <path d="M6 20h12V10H6z" fill="white" stroke="${color}" stroke-width="1.5" />
+                    <rect x="10" y="15" width="4" height="5" fill="none" stroke="${color}" stroke-width="1.5" />
+                    <path d="M4 10h16" stroke="${color}" stroke-width="1.5"/>
+                    <circle cx="8" cy="6" r="2.5" fill="white" stroke="${color}" stroke-width="2"/>
+                    <circle cx="16" cy="6" r="2.5" fill="white" stroke="${color}" stroke-width="2"/>
+                    <path d="M10.5 6h3" stroke="${color}" stroke-width="2"/>
+                </svg>
+            `;
+        }
+
+        // Helper para icono de clinica (Pin negro)
+        function getClinicPinSvg() {
+            return `
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="#1e293b" stroke="white" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="w-full h-full drop-shadow-md">
+                    <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+                    <circle cx="12" cy="10" r="3" fill="white"/>
+                </svg>
+            `;
+        }
+        
+        // Helper para curvas de Bezier
+        function getCurvePoints(start, end) {
+            var lat1 = start.lat, lng1 = start.lng;
+            var lat2 = end.lat, lng2 = end.lng;
+            var offsetX = lng2 - lng1;
+            var offsetY = lat2 - lat1;
+            var r = Math.sqrt(Math.pow(offsetX, 2) + Math.pow(offsetY, 2));
+            var angle = Math.atan2(offsetY, offsetX);
+
+            var offsetFactor = 0.15; // Curvatura
+            var midLat = (lat1 + lat2) / 2;
+            var midLng = (lng1 + lng2) / 2;
+            
+            var controlLat = midLat - (offsetX * offsetFactor);
+            var controlLng = midLng + (offsetY * offsetFactor);
+
+            var path = [];
+            for (var t = 0; t <= 1; t += 0.05) {
+                var lat = Math.pow(1 - t, 2) * lat1 + 2 * (1 - t) * t * controlLat + Math.pow(t, 2) * lat2;
+                var lng = Math.pow(1 - t, 2) * lng1 + 2 * (1 - t) * t * controlLng + Math.pow(t, 2) * lng2;
+                path.push([lat, lng]);
+            }
+            return path;
+        }
+
+        function calculateAssignments() {
+            labVolumeStats = { VMX: 0, GDL: 0, CMP: 0 };
+            optimizedAssignments = {};
+
+            let tempList = clinicsMaster.map((item, index) => {
+                const name = item[0];
+                let stateRaw = item[2] ? item[2] : "MX";
+                stateRaw = removeAccents(stateRaw).toUpperCase().trim();
+                const state = stateAbbreviations[stateRaw] || stateRaw;
+                const address = item[3] ? removeAccents(item[3]).toUpperCase() : "";
+                const vProc = item[5] || 0; 
+                
+                const explicitLat = item[7];
+                const explicitLon = item[8];
+
+                let clinicPos = null;
+
+                if (explicitLat && explicitLon && !isNaN(explicitLat) && !isNaN(explicitLon)) {
+                    clinicPos = [explicitLat, explicitLon];
+                }
+
+                // CORRECCIÓN 1: PRIORIDAD CIUDAD POR NOMBRE
+                if (!clinicPos) {
+                    const cleanName = removeAccents(name).toUpperCase();
+                    const cleanAddr = removeAccents(address).toUpperCase();
+                    for (const city in cityCoords) {
+                        if (cleanName.includes(city) || cleanAddr.includes(city)) {
+                            clinicPos = cityCoords[city];
+                            break;
+                        }
+                    }
+                }
+
+                if (!clinicPos) {
+                    const cpMatch = address.match(/\b\d{5}\b/);
+                    if (cpMatch) {
+                        const cpPrefix = cpMatch[0].substring(0, 2);
+                        if (cpCoords && cpCoords[cpPrefix]) clinicPos = cpCoords[cpPrefix];
+                    }
+                }
+                
+                if (!clinicPos) clinicPos = geoCoords[state]; 
+                if (!clinicPos) clinicPos = [19.43, -99.13]; 
+
+                let lat = clinicPos[0];
+                let lon = clinicPos[1];
+                
+                const dVMX = calcRealDist(lat, lon, labs.VMX.pos[0], labs.VMX.pos[1]);
+                const dGDL = calcRealDist(lat, lon, labs.GDL.pos[0], labs.GDL.pos[1]);
+                const dCMP = calcRealDist(lat, lon, labs.CMP.pos[0], labs.CMP.pos[1]);
+                return { index, lat, lon, volume: vProc, dist: { VMX: dVMX, GDL: dGDL, CMP: dCMP }, closestDist: Math.min(dVMX, dGDL, dCMP) };
+            });
+
+            tempList.sort((a, b) => a.closestDist - b.closestDist);
+
+            const labsKeys = ['VMX', 'GDL', 'CMP'];
+            tempList.forEach(c => {
+                let bestLab = null;
+                let lowestScore = Infinity;
+                let isBalanced = false;
+                let bestPureDist = Infinity;
+
+                let candidates = [];
+                // Check local radius per lab
+                if (c.dist.CMP <= appConfig.localRadius.CMP) candidates = ['CMP'];
+                else if (c.dist.GDL <= appConfig.localRadius.GDL) candidates = ['GDL'];
+                else if (c.dist.VMX <= appConfig.localRadius.VMX) candidates = ['VMX'];
+                else {
+                    if (getTimeVal(c.dist.CMP, 'CMP') <= 24) candidates.push('CMP');
+                    if (getTimeVal(c.dist.GDL, 'GDL') <= 24) candidates.push('GDL');
+                    if (getTimeVal(c.dist.VMX, 'VMX') <= 24) candidates.push('VMX');
+                }
+                let optimalCodes = candidates;
+                if (optimalCodes.length === 0) {
+                      const minD = Math.min(c.dist.CMP, c.dist.GDL, c.dist.VMX);
+                      if (minD === c.dist.CMP) optimalCodes = ['CMP'];
+                      else if (minD === c.dist.GDL) optimalCodes = ['GDL'];
+                      else optimalCodes = ['VMX'];
+                }
+
+                if (c.dist.CMP < 150) bestLab = 'CMP';
+                else if (c.dist.GDL < 150) bestLab = 'GDL';
+                else if (c.dist.VMX < 150) bestLab = 'VMX';
+
+                if (!bestLab) {
+                    labsKeys.forEach(labId => {
+                        if (c.dist[labId] < bestPureDist) { bestPureDist = c.dist[labId]; bestLab = labId; }
+                    });
+                    const originalBestLab = bestLab;
+                    labsKeys.forEach(labId => {
+                        const currentVol = labVolumeStats[labId];
+                        const maxVol = appConfig.goals[labId];
+                        const saturation = maxVol > 0 ? (currentVol / maxVol) : 1;
+                        const penaltyBase = saturation > 1 ? 10 : saturation; 
+                        const score = c.dist[labId] * (1 + (Math.pow(penaltyBase, 2) * appConfig.balanceFactor));
+                        if (score < lowestScore) { lowestScore = score; bestLab = labId; }
+                    });
+                    if (bestLab !== originalBestLab) isBalanced = true;
+                }
+                labVolumeStats[bestLab] += c.volume;
+                optimizedAssignments[c.index] = { lab: bestLab, reassigned: isBalanced, optimalCodes: optimalCodes, lat: c.lat, lon: c.lon, dist: c.dist[bestLab] };
+            });
+        }
+
+        function getLogistics(item, index) {
+            if (!optimizedAssignments[index]) return { lab: 'VMX', srvTag: 'Zona 1', dist: 0, lat: 0, lon: 0, assignType: 'Natural' };
+            const alloc = optimizedAssignments[index];
+            const lab = userSelections[item[0]] || alloc.lab; 
+            let finalDist = alloc.dist;
+            if (userSelections[item[0]]) {
+                const lat = alloc.lat; const lon = alloc.lon;
+                finalDist = calcRealDist(lat, lon, labs[lab].pos[0], labs[lab].pos[1]);
+            }
+            
+            let conn = "Terrestre"; let srvTag = "Zona 1"; let srvClass = "srv-ground"; let prov = "Paquetexpress";
+            const currentRadius = appConfig.localRadius[lab] || 25;
+
+            if (finalDist <= currentRadius) { 
+                conn = "Local"; srvTag = "Zona 0"; srvClass = "srv-local"; 
+                prov = (lab === "CMP") ? "Flota propia" : "Mensajería local"; 
+            } 
+            else if (finalDist > 800) { 
+                conn = "Aéreo"; srvTag = "Zona 2"; srvClass = "srv-air"; prov = "DHL Express"; 
+            } 
+
+            const isManualOverride = userSelections[item[0]] !== undefined;
+            const isForcedOverride = isManualOverride && !alloc.optimalCodes.includes(lab);
+            
+            // PUNTO 4: LÓGICA REASIGNADO
+            let assignType = 'Natural';
+            if (isForcedOverride) assignType = 'Forzado';
+            else if (alloc.reassigned && !isManualOverride) assignType = 'Reasignado'; 
+            
+            return { lab, conn, srvTag, srvClass, prov, dist: finalDist, lat: alloc.lat, lon: alloc.lon, reassigned: alloc.reassigned, assignType: assignType };
+        }
+
+        function updateSummaries() {
+            let z0 = 0, z1 = 0, z2 = 0;
+            let vmx = 0, gdl = 0, cmp = 0;
+            let volStats = { VMX: 0, GDL: 0, CMP: 0 };
+            let zoneStats = { VMX: {z0:0,z1:0,z2:0}, GDL: {z0:0,z1:0,z2:0}, CMP: {z0:0,z1:0,z2:0} };
+            let geoStats = { VMX: {}, GDL: {}, CMP: {} }; 
+
+            clinicsMaster.forEach((item, idx) => {
+                const log = getLogistics(item, idx);
+                const vProc = item[5] || 0;
+                let zKey = 'z1';
+                if(log.srvTag === "Zona 0") { z0++; zKey = 'z0'; }
+                else if(log.srvTag === "Zona 1") { z1++; zKey = 'z1'; }
+                else { z2++; zKey = 'z2'; }
+
+                if(log.lab === "VMX") { vmx++; volStats.VMX += vProc; zoneStats.VMX[zKey]++; }
+                else if(log.lab === "GDL") { gdl++; volStats.GDL += vProc; zoneStats.GDL[zKey]++; }
+                else { cmp++; volStats.CMP += vProc; zoneStats.CMP[zKey]++; }
+
+                const region = formatText(item[1] || 'Sin Zona');
+                if (!geoStats[log.lab][region]) geoStats[log.lab][region] = 0;
+                geoStats[log.lab][region]++;
+            });
+
+            if(document.getElementById('stat-z0')) {
+                document.getElementById('stat-z0').textContent = z0;
+                document.getElementById('stat-z1').textContent = z1;
+                document.getElementById('stat-z2').textContent = z2;
+            }
+
+            if(document.getElementById('stat-vmx')) {
+                document.getElementById('stat-vmx').textContent = vmx.toLocaleString('en-US'); 
+                document.getElementById('stat-gdl').textContent = gdl.toLocaleString('en-US');
+                document.getElementById('stat-cmp').textContent = cmp.toLocaleString('en-US');
+                document.getElementById('total-sedes').textContent = clinicsMaster.length.toLocaleString('en-US');
+                
+                document.getElementById('vol-vmx-txt').textContent = volStats.VMX.toLocaleString('en-US');
+                document.getElementById('vol-gdl-txt').textContent = volStats.GDL.toLocaleString('en-US');
+                document.getElementById('vol-cmp-txt').textContent = volStats.CMP.toLocaleString('en-US');
+
+                updateProgressBar('vmx', volStats.VMX, appConfig.goals.VMX);
+                updateProgressBar('gdl', volStats.GDL, appConfig.goals.GDL);
+                updateProgressBar('cmp', volStats.CMP, appConfig.goals.CMP); // Color actualizado en función updateProgressBar
+
+                ['VMX', 'GDL', 'CMP'].forEach(k => {
+                    const lk = k.toLowerCase();
+                    document.getElementById(`tip-${lk}-z0`).textContent = zoneStats[k].z0;
+                    document.getElementById(`tip-${lk}-z1`).textContent = zoneStats[k].z1;
+                    document.getElementById(`tip-${lk}-z2`).textContent = zoneStats[k].z2;
+                    
+                    const regionsContainer = document.getElementById(`tip-${lk}-regions`);
+                    if(regionsContainer) {
+                        regionsContainer.innerHTML = '';
+                        const sortedRegions = Object.entries(geoStats[k])
+                            .sort((a,b) => b[1] - a[1]);
+                            
+                        sortedRegions.forEach(([reg, count], i) => {
+                            if (i < 5) { 
+                                const perc = Math.round((count / (k === 'VMX' ? vmx : (k === 'GDL' ? gdl : cmp))) * 100);
+                                regionsContainer.innerHTML += `
+                                    <div class="flex justify-between text-[9px] text-slate-600 font-medium">
+                                        <span>${reg}</span>
+                                        <span class="font-bold">${count} <span class="text-slate-300 font-normal">(${perc}%)</span></span>
+                                    </div>
+                                    <div class="w-full bg-slate-50 h-1 rounded-full overflow-hidden mb-1">
+                                        <div class="h-full ${getLabColor(k).split(' ')[0].replace('100', '400')} rounded-full" style="width: ${perc}%"></div>
+                                    </div>
+                                `;
+                            }
+                        });
+                        if (sortedRegions.length > 5) {
+                             regionsContainer.innerHTML += `<div class="text-[8px] italic pt-1 text-center text-slate-400">... y ${sortedRegions.length - 5} zonas más</div>`;
+                        }
+                    }
+                });
+            }
+        }
+
+        function updateProgressBar(lab, val, max) {
+            const perc = Math.min(100, (val / max) * 100);
+            const bar = document.getElementById(`prog-${lab}`);
+            if(bar) {
+                bar.style.width = `${perc}%`;
+                // CAMBIO: Manejo de sobrecarga y color Gradient Blue
+                if(val > max) { 
+                    bar.classList.replace('bg-blue-400', 'bg-red-500'); 
+                    bar.classList.replace('bg-blue-600', 'bg-red-500'); 
+                    bar.classList.replace('bg-blue-800', 'bg-red-500'); 
+                } else {
+                    bar.classList.replace('bg-red-500', lab==='vmx'?'bg-blue-400':(lab==='gdl'?'bg-blue-600':'bg-blue-800'));
+                }
+            }
+        }
+
+        function switchTab(tab) {
+            activeTab = tab;
+            document.querySelectorAll('section').forEach(s => s.classList.add('hidden'));
+            document.getElementById(`view-${tab}`).classList.remove('hidden');
+            document.querySelectorAll('.tab-btn').forEach(btn => btn.classList.remove('active'));
+            document.getElementById(`tab-${tab}`).classList.add('active');
+            updateSummaries();
+            if(tab === 'mapa') setTimeout(drawMap, 150);
+            if(tab === 'comparativa') renderComp();
+            if(tab === 'consulta') renderList();
+            lucide.createIcons();
+        }
+
+        function switchComparisonView(v) {
+            compView = v;
+            document.querySelectorAll('.sub-tab').forEach(b => b.classList.remove('active'));
+            document.getElementById(`sub-${v}`).classList.add('active');
+            renderComp();
+        }
+
+        function changeSelection(name, lab) {
+            // PUNTO 2: Lógica "Perdón" - Si es el mismo, borramos el override
+            const item = clinicsMaster.find(c => c[0].replace(/'/g, "\\'") === name || c[0] === name);
+            if (item) {
+                const idx = clinicsMaster.indexOf(item);
+                const alloc = optimizedAssignments[idx];
+                if (alloc.lab === lab) {
+                    delete userSelections[name];
+                } else {
+                    userSelections[name] = lab; 
+                }
+            }
+            updateSummaries(); 
+            renderComp();
+        }
+
+        function filterLab(l, view) {
+            viewState[view].labFilter = l;
+            const container = document.getElementById(`view-${view}`);
+            container.querySelectorAll('.lab-btn').forEach(btn => btn.classList.remove('selected'));
+            document.getElementById(`btn-lab-${l}-${view}`).classList.add('selected');
+            document.getElementById(`lab-${view}`).value = "";
+            viewState[view].filters.lab = "";
+            refreshView(view);
+        }
+
+        function refreshView(view) {
+            if(view === 'consulta') renderList();
+            if(view === 'comparativa') renderComp();
+            if(view === 'mapa') drawMap();
+        }
+
+        function handleSearch(v, view) {
+            viewState[view].query = v.toLowerCase();
+            refreshView(view);
+        }
+
+        function toggleFilters(view) {
+            const panel = document.getElementById(`filters-${view}`);
+            const btn = document.getElementById(`btnFilters-${view}`);
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                btn.classList.add('bg-indigo-50', 'text-indigo-600', 'border-indigo-200');
+            } else {
+                panel.classList.add('hidden');
+                btn.classList.remove('bg-indigo-50', 'text-indigo-600', 'border-indigo-200');
+            }
+        }
+
+        function applyFilters(view) {
+            viewState[view].filters.zone = document.getElementById(`zone-${view}`).value;
+            viewState[view].filters.state = document.getElementById(`state-${view}`).value;
+            viewState[view].filters.lab = document.getElementById(`lab-${view}`).value;
+            viewState[view].filters.service = document.getElementById(`service-${view}`).value;
+            viewState[view].filters.provider = document.getElementById(`provider-${view}`).value;
+            viewState[view].filters.time = document.getElementById(`time-${view}`).value;
+            viewState[view].filters.assignState = document.getElementById(`assignState-${view}`).value;
+            refreshView(view);
+        }
+
+        function clearFilters(view) {
+            viewState[view].query = '';
+            viewState[view].labFilter = 'TODOS';
+            viewState[view].filters = { zone: "", state: "", lab: "", service: "", provider: "", time: "", assignState: "" };
+
+            document.getElementById(`search-${view}`).value = '';
+            ['zone', 'state', 'lab', 'service', 'provider', 'time', 'assignState'].forEach(f => {
+                document.getElementById(`${f}-${view}`).value = "";
+            });
+
+            const container = document.getElementById(`view-${view}`);
+            container.querySelectorAll('.lab-btn').forEach(btn => btn.classList.remove('selected'));
+            document.getElementById(`btn-lab-TODOS-${view}`).classList.add('selected');
+
+            const panel = document.getElementById(`filters-${view}`);
+            const btn = document.getElementById(`btnFilters-${view}`);
+            panel.classList.add('hidden');
+            btn.classList.remove('bg-indigo-50', 'text-indigo-600', 'border-indigo-200');
+
+            refreshView(view);
+        }
+
+        function populateFilters() {
+            const zones = new Set();
+            const states = new Set();
+            const providers = new Set();
+            const services = new Set();
+            const labsFound = new Set();
+            const times = new Set();
+
+            clinicsMaster.forEach((item, idx) => {
+                const log = getLogistics(item, idx);
+                if(item[1]) zones.add(formatText(item[1]));
+                if(item[2]) states.add(formatText(item[2]));
+                if(log.prov) providers.add(log.prov);
+                if(log.srvTag) services.add(log.srvTag);
+                if(log.lab) labsFound.add(labs[log.lab].name);
+                const timeData = calcTravelTime(log.dist, log.srvTag);
+                if(timeData.cls) times.add(timeData.cls);
+            });
+
+            const fillSelect = (id, set) => {
+                const sel = document.getElementById(id);
+                if(!sel) return;
+                const current = sel.value;
+                sel.innerHTML = '<option value="">Todas</option>';
+                [...set].sort().forEach(val => {
+                    const opt = document.createElement('option');
+                    opt.value = val;
+                    opt.textContent = val;
+                    sel.appendChild(opt);
+                });
+                sel.value = current;
+            };
+
+            ['consulta', 'comparativa', 'mapa'].forEach(view => {
+                fillSelect(`zone-${view}`, zones);
+                fillSelect(`state-${view}`, states);
+                fillSelect(`provider-${view}`, providers);
+                fillSelect(`service-${view}`, services);
+                fillSelect(`lab-${view}`, labsFound);
+                fillSelect(`time-${view}`, times);
+            });
+        }
+
+        function getFilteredData(view = activeTab) {
+            const state = viewState[view];
+            return clinicsMaster.filter((item, idx) => {
+                const log = getLogistics(item, idx);
+                const timeData = calcTravelTime(log.dist, log.srvTag);
+                
+                const matchesSearch = item[0].toLowerCase().includes(state.query) || item[2].toLowerCase().includes(state.query);
+                const matchesLabBtn = state.labFilter === 'TODOS' || log.lab === state.labFilter;
+
+                const fZone = state.filters.zone ? formatText(item[1]) === state.filters.zone : true;
+                const fState = state.filters.state ? formatText(item[2]) === state.filters.state : true;
+                const fLab = state.filters.lab ? labs[log.lab].name === state.filters.lab : true;
+                const fServ = state.filters.service ? log.srvTag === state.filters.service : true;
+                const fProv = state.filters.provider ? log.prov === state.filters.provider : true;
+                const fTime = state.filters.time ? timeData.cls === state.filters.time : true;
+                const fAssign = state.filters.assignState ? log.assignType === state.filters.assignState : true;
+
+                return matchesSearch && matchesLabBtn && fZone && fState && fLab && fServ && fProv && fTime && fAssign;
+            });
+        }
+
+        function renderList() {
+            const body = document.getElementById('mainTable');
+            const filtered = getFilteredData('consulta');
+            
+            body.innerHTML = '';
+            document.getElementById('counter-consulta').textContent = filtered.length;
+            
+            filtered.slice(0, 200).forEach(item => {
+                const idx = clinicsMaster.indexOf(item);
+                const log = getLogistics(item, idx);
+                const timeData = calcTravelTime(log.dist, log.srvTag);
+                const tr = document.createElement('tr');
+                tr.className = 'table-row-hover border-b border-slate-100';
+                
+                const nameFormatted = formatText(item[0]);
+                const zoneFormatted = formatText(item[1]);
+                const stateFormatted = formatText(item[2]);
+                const addrFormatted = cleanAddress(item[3]);
+                const vTot = item[4] || 0; const vProc = item[5] || 0; const vTerm = item[6] || 0;
+                
+                // PUNTO 6: SLA con reloj y alerta
+                let slaBadge = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[9px] font-bold bg-white text-slate-600 border border-slate-200 shadow-sm"><i data-lucide="clock" class="w-3 h-3"></i> ${timeData.cls}</span>`;
+                if (timeData.cls === "48 h") {
+                    slaBadge = `<span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[9px] font-bold bg-red-50 text-red-600 border border-red-200 shadow-sm"><i data-lucide="alert-triangle" class="w-3 h-3"></i> 48h</span>`;
+                }
+
+                tr.innerHTML = `
+                    <td class="px-6 py-5 font-bold text-slate-800 text-xs">${nameFormatted}</td>
+                    <td class="px-6 py-5 text-center"><span class="text-[9px] font-bold text-slate-500 tracking-widest">${zoneFormatted}</span></td>
+                    <td class="px-6 py-5 text-[9px] font-bold text-slate-500 text-center">${stateFormatted}</td>
+                    <td class="px-6 py-5">
+                        <div class="full-text text-slate-600 font-medium">${addrFormatted}</div>
+                        <div class="flex gap-2 mt-1">
+                            <span class="text-[8px] font-bold text-slate-400 border px-1.5 py-0.5 rounded bg-white">Dist: ${log.dist} km</span>
+                            <span class="text-[8px] font-bold text-indigo-500 border border-indigo-100 px-1.5 py-0.5 rounded bg-indigo-50 flex items-center gap-1"><i data-lucide="timer" class="w-3 h-3"></i> ${timeData.exact}</span>
+                        </div>
+                    </td>
+                    <td class="px-6 py-5 text-center"><span class="inline-block px-3 py-1 rounded-lg text-[9px] font-bold shadow-sm ${getLabColor(log.lab)}">${labs[log.lab].name}</span></td>
+                    <td class="px-6 py-5 text-center"><span class="inline-block px-3 py-1 rounded-lg text-[9px] font-black ${log.srvClass}">${log.srvTag}</span></td>
+                    <td class="px-6 py-5"><div class="flex items-center gap-1.5 text-[10px] font-bold text-slate-700"><i data-lucide="${getPIcon(log.prov)}" class="w-3.5 h-3.5 text-slate-400"></i> ${log.prov}</div></td>
+                    <td class="px-6 py-5 text-center">${slaBadge}</td>
+                    <td class="px-6 py-5 text-center font-bold text-slate-700 text-xs">${vTot.toLocaleString('en-US')}</td>
+                    <td class="px-6 py-5 text-center font-bold text-blue-600 text-xs">${vProc.toLocaleString('en-US')}</td>
+                    <td class="px-6 py-5 text-center font-bold text-green-600 text-xs">${vTerm.toLocaleString('en-US')}</td>
+                `;
+                body.appendChild(tr);
+            });
+            lucide.createIcons();
+        }
+
+        // --- MINI MAPA LOGIC ---
+        let miniMap = null;
+        let miniMapLayer = null;
+
+        function initMiniMap() {
+            if(!miniMap) {
+                miniMap = L.map('mini-map-canvas', { zoomControl: false, attributionControl: false }).setView([23.63, -102.55], 5);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png').addTo(miniMap);
+            }
+        }
+
+        function showMiniMap(e, idx) {
+            const container = document.getElementById('mini-map-container');
+            const item = clinicsMaster[idx];
+            const log = getLogistics(item, idx);
+            const lat = log.lat;
+            const lon = log.lon;
+
+            container.style.opacity = '1';
+            container.style.visibility = 'visible';
+            
+            const y = e.clientY + 20;
+            let x = e.clientX + 20;
+            if(x + 400 > window.innerWidth) x = e.clientX - 400;
+            container.style.top = `${y}px`;
+            container.style.left = `${x}px`;
+
+            initMiniMap();
+            
+            if(miniMapLayer) miniMap.removeLayer(miniMapLayer);
+            miniMapLayer = L.featureGroup().addTo(miniMap);
+
+            const labKeys = ['VMX', 'GDL', 'CMP'];
+            labKeys.forEach(l => {
+                const labObj = labs[l];
+                const svg = getLabIconSvg(labObj.color);
+                const icon = L.divIcon({ className: 'custom-lab-icon-mini', html: svg, iconSize: [30, 30], iconAnchor: [15, 15] });
+                const m = L.marker(labObj.pos, { icon: icon }).addTo(miniMapLayer);
+                
+                m.bindTooltip(labObj.name, { 
+                    permanent: true, 
+                    direction: 'right', 
+                    offset: [15, 0],
+                    className: 'mini-map-label'
+                });
+            });
+
+            const clinicSvg = getClinicPinSvg();
+            const clinicIcon = L.divIcon({ className: 'clinic-pin-icon', html: clinicSvg, iconSize: [24, 24], iconAnchor: [12, 24] });
+            L.marker([lat, lon], { icon: clinicIcon }).addTo(miniMapLayer);
+
+            labKeys.forEach(l => {
+                const isOptimal = log.lab === l;
+                const color = isOptimal ? labs[l].color : '#94a3b8'; 
+                const weight = isOptimal ? 3 : 1.5;
+                const opacity = isOptimal ? 1 : 0.3;
+                const dashArray = isOptimal ? null : '3, 6'; 
+                
+                const curvePoints = getCurvePoints(L.latLng(labs[l].pos), L.latLng([lat, lon]));
+
+                L.polyline(curvePoints, { 
+                    color: color, 
+                    weight: weight, 
+                    opacity: opacity,
+                    dashArray: dashArray,
+                    lineCap: 'round'
+                }).addTo(miniMapLayer);
+            });
+
+            miniMap.fitBounds(miniMapLayer.getBounds(), { padding: [40, 40] });
+
+            const dVMX = calcRealDist(lat, lon, labs.VMX.pos[0], labs.VMX.pos[1]);
+            const dGDL = calcRealDist(lat, lon, labs.GDL.pos[0], labs.GDL.pos[1]);
+            const dCMP = calcRealDist(lat, lon, labs.CMP.pos[0], labs.CMP.pos[1]);
+
+            const fTime = (d, l) => {
+                const tAir = getLogisticsTime(d, "Zona 2").val;
+                const tGround = getLogisticsTime(d, "Zona 1").val;
+                const rad = appConfig.localRadius[l] || 25;
+                
+                if (d <= rad) {
+                    return `<span class="text-xs text-emerald-600 font-bold">🛵 Moto (Local)</span>`;
+                }
+                
+                return `<span class="text-xs text-slate-500">✈️ ${Math.round(tAir)}h / 🚛 ${Math.round(tGround)}h</span>`;
+            };
+
+            // CAMBIO: Estilos de CMP actualizados a Navy/Indigo, VMX a Sky
+            const statsHtml = `
+                <div class="grid grid-cols-3 gap-2 text-center text-[10px]">
+                    <div class="${log.lab === 'CMP' ? 'font-bold text-indigo-900 bg-indigo-50 rounded border border-indigo-100 p-1' : 'text-slate-400 border border-transparent p-1'}">
+                        <div>CMP (${dCMP}km)</div>
+                        ${fTime(dCMP, 'CMP')}
+                    </div>
+                    <div class="${log.lab === 'GDL' ? 'font-bold text-blue-700 bg-blue-50 rounded border border-blue-100 p-1' : 'text-slate-400 border border-transparent p-1'}">
+                        <div>GDL (${dGDL}km)</div>
+                        ${fTime(dGDL, 'GDL')}
+                    </div>
+                    <div class="${log.lab === 'VMX' ? 'font-bold text-sky-700 bg-sky-50 rounded border border-sky-100 p-1' : 'text-slate-400 border border-transparent p-1'}">
+                        <div>VMX (${dVMX}km)</div>
+                        ${fTime(dVMX, 'VMX')}
+                    </div>
+                </div>
+            `;
+            document.getElementById('mini-map-stats').innerHTML = statsHtml;
+        }
+
+        function hideMiniMap() {
+            const container = document.getElementById('mini-map-container');
+            container.style.opacity = '0';
+            container.style.visibility = 'hidden';
+        }
+
+
+        function renderComp() {
+            const head = document.getElementById('comparisonHead');
+            const body = document.getElementById('comparisonTable');
+            const filtered = getFilteredData('comparativa');
+            body.innerHTML = '';
+            
+            if (compView === 'detallado') {
+                head.innerHTML = `
+                    <tr class="bg-white border-b border-slate-200 shadow-sm">
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30">Detalle de sucursal</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-center text-slate-400 sticky top-0 bg-white z-30">Métrica CMP</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-center text-slate-400 sticky top-0 bg-white z-30">Métrica GDL</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-center text-slate-400 sticky top-0 bg-white z-30">Métrica VMX</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-center text-slate-400 sticky top-0 bg-white z-30">Sistema óptimo</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-center text-slate-400 sticky top-0 bg-white z-30">Asignación final</th>
+                    </tr>`;
+                
+                filtered.forEach(item => {
+                    const idx = clinicsMaster.indexOf(item);
+                    const log = getLogistics(item, idx);
+                    const lat = log.lat; const lon = log.lon;
+                    const dCMP = calcRealDist(lat, lon, labs.CMP.pos[0], labs.CMP.pos[1]);
+                    const dGDL = calcRealDist(lat, lon, labs.GDL.pos[0], labs.GDL.pos[1]);
+                    const dVMX = calcRealDist(lat, lon, labs.VMX.pos[0], labs.VMX.pos[1]);
+                    const tCMP = getTimeVal(dCMP, 'CMP');
+                    const tGDL = getTimeVal(dGDL, 'GDL');
+                    const tVMX = getTimeVal(dVMX, 'VMX');
+                    
+                    const minD = Math.min(dCMP, dGDL, dVMX); 
+
+                    let isManualOverride = userSelections[item[0]] !== undefined;
+                    let isForcedOverride = log.assignType === 'Forzado';
+                    let isReassigned = log.assignType === 'Reasignado';
+
+                    let optimalBadges = '';
+                    const optimalCodes = optimizedAssignments[idx].optimalCodes;
+                    
+                    if (optimalCodes.length > 0) {
+                        optimalBadges = optimalCodes.map(c => `
+                            <span class="inline-block px-3 py-1 rounded-lg text-[9px] font-bold mb-1 whitespace-nowrap ${getLabColor(c)}">
+                                ${labs[c].name}
+                            </span>
+                        `).join('<br>');
+                    }
+
+                    const tr = document.createElement('tr');
+                    tr.className = `table-row-hover bg-white`;
+                    
+                    const optimizedIcon = '';
+                    
+                    const isSugerido = (time) => time <= 24 ? ' (Sugerido)' : '';
+                    
+                    let selectClass = `clean-select w-full border px-4 py-2 rounded-xl text-[10px] font-bold focus:outline-none transition-all cursor-pointer shadow-sm `;
+                    
+                    // PUNTO 2: Visual de la selección
+                    if (isForcedOverride) {
+                        selectClass += `bg-amber-50 border-amber-300 text-amber-800 shadow-[0_0_15px_rgba(245,158,11,0.2)] `;
+                    } else if (isReassigned) {
+                        selectClass += `bg-blue-50 border-blue-300 text-blue-800 `;
+                    } else {
+                        // Si es la óptima, la pintamos verde para feedback visual
+                        // Esto responde a "marcar también cuando sea el laboratorio óptimo el que está seleccionado"
+                        if (log.lab === optimalCodes[0]) { // Si coincide con el óptimo principal
+                             selectClass += `bg-emerald-50 border-emerald-300 text-emerald-800 `;
+                        } else {
+                             selectClass += `bg-white border-slate-200 text-slate-700 hover:bg-slate-50 `;
+                        }
+                    }
+
+                    const selectHtml = `
+                        <div class="relative w-full max-w-[200px] mx-auto">
+                             <select onchange="changeSelection('${item[0].replace(/'/g, "\\'")}', this.value)" class="${selectClass}">
+                                <option value="VMX" ${log.lab === 'VMX' ? 'selected' : ''}>Valle de México${isSugerido(tVMX)}</option>
+                                <option value="GDL" ${log.lab === 'GDL' ? 'selected' : ''}>Guadalajara${isSugerido(tGDL)}</option>
+                                <option value="CMP" ${log.lab === 'CMP' ? 'selected' : ''}>Campus${isSugerido(tCMP)}</option>
+                            </select>
+                        </div>
+                    `;
+
+                    const getTransportIcon = (d, l) => {
+                        const rad = appConfig.localRadius[l] || 25;
+                        if (d <= rad) return 'bike'; 
+                        if (d > 800) return 'plane'; 
+                        return 'truck'; 
+                    };
+
+                    const getCellContent = (labCode, dVal, tVal, isMinD) => {
+                        let contentClass = "flex flex-col items-center justify-center p-2 rounded-xl border-2 transition-all duration-300 ";
+                        let alertBadge = "";
+
+                        // PUNTO 4: Badge ÓPTIMO siempre visible
+                        if (isMinD) {
+                            contentClass += "bg-emerald-50 border-emerald-300 shadow-[0_4px_15px_rgba(16,185,129,0.15)] relative pt-4 "; 
+                            alertBadge = `<div class="absolute -top-3 bg-emerald-500 text-white text-[8px] font-black px-2 py-0.5 rounded-full shadow-md flex items-center gap-1">ÓPTIMO</div>`;
+                        }
+                        
+                        // PUNTO 4: Badge FORZADO
+                        if (isForcedOverride && log.lab === labCode) {
+                            if (!isMinD) {
+                                contentClass += "bg-amber-50 border-amber-300 shadow-[0_4px_15px_rgba(245,158,11,0.2)] relative z-10 pt-4 "; 
+                            } 
+                            alertBadge += `<div class="absolute -top-3 ${isMinD ? 'right-0' : ''} bg-amber-500 text-white text-[8px] font-black px-2 py-0.5 rounded-full shadow-md flex items-center gap-1">FORZADO</div>`;
+                        }
+
+                        // PUNTO 4: Badge REASIGNADO
+                        if (isReassigned && log.lab === labCode) {
+                             if (!isMinD) {
+                                contentClass += "bg-blue-50 border-blue-300 shadow-[0_4px_15px_rgba(59,130,246,0.15)] relative z-10 pt-4 "; 
+                             }
+                             alertBadge += `<div class="absolute -top-3 ${isMinD ? 'right-0' : ''} bg-blue-500 text-white text-[8px] font-black px-2 py-0.5 rounded-full shadow-md flex items-center gap-1">REASIGNADO</div>`;
+                        }
+                        
+                        if (!isMinD && !((isForcedOverride || isReassigned) && log.lab === labCode)) {
+                            contentClass += "bg-slate-50 border-transparent ";
+                        }
+
+                        return `
+                            <div class="${contentClass}">
+                                ${alertBadge}
+                                <div class="font-bold text-slate-800 text-xs mt-1">${dVal} km</div>
+                                <div class="text-[9px] text-slate-500 font-semibold mt-0.5 flex items-center justify-center gap-1"><i data-lucide="${getTransportIcon(dVal, labCode)}" class="w-3 h-3"></i><span>${Math.round(tVal)} h</span></div>
+                            </div>
+                        `;
+                    };
+
+                    tr.innerHTML = `
+                        <td class="px-6 py-4 border-b border-slate-100 cursor-help" onmouseenter="showMiniMap(event, ${idx})" onmouseleave="hideMiniMap()">
+                             <div class="font-bold text-slate-800 text-xs mb-1 hover:text-indigo-600 transition-colors">
+                                 ${formatText(item[0])} <i data-lucide="info" class="inline w-3 h-3 text-slate-300"></i>
+                             </div>
+                            <div class="text-[9px] text-slate-400 font-bold tracking-wide">
+                                ${formatText(item[1])}
+                            </div>
+                            ${optimizedIcon}
+                        </td>
+                        <td class="px-3 py-4 align-middle w-32 border-b border-slate-100">
+                            ${getCellContent('CMP', dCMP, tCMP, dCMP === minD)}
+                        </td>
+                        <td class="px-3 py-4 align-middle w-32 border-b border-slate-100">
+                            ${getCellContent('GDL', dGDL, tGDL, dGDL === minD)}
+                        </td>
+                        <td class="px-3 py-4 align-middle w-32 border-b border-slate-100">
+                            ${getCellContent('VMX', dVMX, tVMX, dVMX === minD)}
+                        </td>
+                        <td class="px-6 py-4 text-center align-middle border-b border-slate-100">${optimalBadges}</td>
+                        <td class="px-6 py-4 text-center align-middle border-b border-slate-100">${selectHtml}</td>
+                    `;
+                    body.appendChild(tr);
+                });
+            } else if (compView === 'resumido') {
+                head.innerHTML = `
+                    <tr class="bg-white border-b border-slate-200 shadow-sm">
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30">Estado de la república</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">Densidad (clínicas)</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">VMX (Total)</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">GDL (Total)</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">CMP (Total)</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">Volumen Procesado</th>
+                    </tr>`;
+                
+                const stateStats = {};
+                filtered.forEach(item => {
+                    const idx = clinicsMaster.indexOf(item);
+                    const log = getLogistics(item, idx);
+                    const st = formatText(item[2]);
+                    if (!stateStats[st]) stateStats[st] = { count: 0, labs: { VMX: 0, GDL: 0, CMP: 0 }, vol: 0 };
+                    stateStats[st].count++;
+                    stateStats[st].labs[log.lab]++;
+                    stateStats[st].vol += (item[5] || 0); // vProc
+                });
+
+                Object.keys(stateStats).sort().forEach(st => {
+                    const stats = stateStats[st];
+                    const tr = document.createElement('tr');
+                    tr.className = "table-row-hover bg-white border-b border-slate-100";
+                    tr.innerHTML = `
+                        <td class="px-6 py-5 font-bold text-slate-700 text-xs">${st}</td>
+                        <td class="px-6 py-5 text-slate-600 text-center font-bold text-xs">${stats.count.toLocaleString('en-US')}</td>
+                        <td class="px-6 py-5 text-center"><span class="px-3 py-1 rounded-lg text-[10px] font-bold ${getLabColor('VMX')}">${stats.labs.VMX}</span></td>
+                        <td class="px-6 py-5 text-center"><span class="px-3 py-1 rounded-lg text-[10px] font-bold ${getLabColor('GDL')}">${stats.labs.GDL}</span></td>
+                        <td class="px-6 py-5 text-center"><span class="px-3 py-1 rounded-lg text-[10px] font-bold ${getLabColor('CMP')}">${stats.labs.CMP}</span></td>
+                        <td class="px-6 py-5 text-center font-bold text-blue-600 text-xs">${stats.vol.toLocaleString('en-US')}</td>
+                    `;
+                    body.appendChild(tr);
+                });
+            } else if (compView === 'resumido-zona') {
+                 head.innerHTML = `
+                    <tr class="bg-white border-b border-slate-200 shadow-sm">
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30">Región logística</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">Densidad (clínicas)</th>
+                        <th class="px-6 py-5 text-[10px] uppercase font-bold text-slate-400 sticky top-0 bg-white z-30 text-center">Laboratorio dominante</th>
+                    </tr>`;
+                
+                const zoneStats = {};
+                filtered.forEach(item => {
+                    const idx = clinicsMaster.indexOf(item);
+                    const log = getLogistics(item, idx);
+                    const zn = formatText(item[1]);
+                    if (!zoneStats[zn]) zoneStats[zn] = { count: 0, labs: {} };
+                    zoneStats[zn].count++;
+                    zoneStats[zn].labs[log.lab] = (zoneStats[zn].labs[log.lab] || 0) + 1;
+                });
+
+                Object.keys(zoneStats).sort().forEach(zn => {
+                    const domLab = Object.keys(zoneStats[zn].labs).reduce((a, b) => zoneStats[zn].labs[a] > zoneStats[zn].labs[b] ? a : b);
+                    const tr = document.createElement('tr');
+                    tr.className = "table-row-hover bg-white border-b border-slate-100";
+                    tr.innerHTML = `
+                        <td class="px-6 py-5 font-bold text-slate-700 text-xs">${zn}</td>
+                        <td class="px-6 py-5 text-slate-600 text-center font-bold text-xs">${zoneStats[zn].count.toLocaleString('en-US')}</td>
+                        <td class="px-6 py-5 text-center"><span class="px-4 py-2 rounded-xl text-[10px] font-bold shadow-sm ${getLabColor(domLab)}">${labs[domLab].name}</span></td>
+                    `;
+                    body.appendChild(tr);
+                });
+            }
+            lucide.createIcons();
+        }
+
+        // --- SOLUCIÓN PUNTOS 7 Y 8: CLUSTERIZACIÓN DINÁMICA ---
+        function drawMap() {
+            if (!mapObj) {
+                mapObj = L.map('map').setView([23.63, -102.55], 5);
+                L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+                    attribution: '©OpenStreetMap, ©CartoDB'
+                }).addTo(mapObj);
+                
+                // Add Labs Static Markers
+                Object.values(labs).forEach(lab => {
+                      const svg = getLabIconSvg(lab.color);
+                      const icon = L.divIcon({ className: 'custom-lab-icon', html: svg, iconSize: [40, 40], iconAnchor: [20, 20] });
+                      const marker = L.marker(lab.pos, { icon: icon, zIndexOffset: 2000 }).addTo(mapObj);
+                      marker.bindTooltip(`
+                        <div class="text-center">
+                            <div class="text-[11px] font-bold text-slate-800">${lab.name}</div>
+                            <div class="text-[9px] text-slate-500 font-medium">Laboratorio Central</div>
+                        </div>
+                    `, { direction: 'top', className: 'clinic-tooltip', offset: [0, -20] });
+                });
+            } else {
+                mapObj.invalidateSize();
+            }
+
+            // LIMPIAR CAPA ANTERIOR
+            if (markersClusterGroup) {
+                mapObj.removeLayer(markersClusterGroup);
+            }
+            if (shapesLayer) {
+                mapObj.removeLayer(shapesLayer);
+            }
+
+            // 1. DIBUJAR SOMBRAS DE COBERTURA
+            shapesLayer = L.featureGroup();
+            const labPoints = { VMX: [], GDL: [], CMP: [] };
+            const filtered = getFilteredData('mapa');
+
+            filtered.forEach(item => {
+                const idx = clinicsMaster.indexOf(item);
+                const log = getLogistics(item, idx);
+                if (labPoints[log.lab]) {
+                    labPoints[log.lab].push([log.lat, log.lon]);
+                }
+            });
+
+            // Dibujar rectángulo suave que representa el área de influencia
+            Object.keys(labPoints).forEach(labKey => {
+                const points = labPoints[labKey];
+                if (points.length > 2) { 
+                    const bounds = L.latLngBounds(points);
+                    L.rectangle(bounds, {
+                        color: labs[labKey].color,
+                        weight: 1,
+                        fillColor: labs[labKey].color,
+                        fillOpacity: 0.08, 
+                        dashArray: '5, 5'
+                    }).addTo(shapesLayer);
+                }
+            });
+
+            // Dibujar círculos de radio local (Zona 0)
+            Object.keys(labs).forEach(labKey => {
+                const labPos = labs[labKey].pos;
+                const labColor = labs[labKey].color;
+                const rad = appConfig.localRadius[labKey] || 25;
+                
+                L.circle(labPos, {
+                    radius: rad * 1000, 
+                    color: labColor,
+                    weight: 2,
+                    fillColor: labColor,
+                    fillOpacity: 0.15
+                }).addTo(shapesLayer);
+            });
+            mapObj.addLayer(shapesLayer);
+
+
+            // 2. CREAR GRUPO DE CLUSTERS INTELIGENTES (PUNTO 2)
+            markersClusterGroup = L.markerClusterGroup({
+                showCoverageOnHover: false,
+                zoomToBoundsOnClick: true, // Asegurar clic = zoom
+                maxClusterRadius: 30, 
+                iconCreateFunction: function(cluster) {
+                    const children = cluster.getAllChildMarkers();
+                    const labCounts = { VMX: 0, GDL: 0, CMP: 0 };
+                    
+                    // Contar laboratorios en este cluster
+                    children.forEach(m => {
+                        const labCode = m.options.labCode; 
+                        if(labCode) labCounts[labCode]++;
+                    });
+                    
+                    // Encontrar el dominante
+                    const dominantLab = Object.keys(labCounts).reduce((a, b) => labCounts[a] > labCounts[b] ? a : b);
+                    const baseColor = labs[dominantLab].color;
+                    
+                    // Convert Hex to RGBA for glass effect
+                    const hexToRgba = (hex, alpha) => {
+                        const r = parseInt(hex.slice(1, 3), 16);
+                        const g = parseInt(hex.slice(3, 5), 16);
+                        const b = parseInt(hex.slice(5, 7), 16);
+                        return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+                    };
+                    const bg = hexToRgba(baseColor, 0.85);
+                    
+                    const count = cluster.getChildCount();
+                    let size = 30;
+                    if (count > 10) size = 40;
+                    if (count > 50) size = 50;
+                    
+                    // Aplicar color dinámico
+                    return L.divIcon({ 
+                        html: `<div style="background-color: ${bg}; width: ${size}px; height: ${size}px; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: white; font-weight: 800; font-family: 'Inter'; border: 2px solid rgba(255,255,255,0.5); box-shadow: 0 4px 10px rgba(0,0,0,0.2);">${count}</div>`, 
+                        className: '', 
+                        iconSize: [size, size]
+                    });
+                }
+            });
+            
+            // Eventos de MouseOver para Clusters
+            markersClusterGroup.on('clustermouseover', function (a) {
+                const cluster = a.layer;
+                const children = cluster.getAllChildMarkers();
+                const labCounts = { VMX: 0, GDL: 0, CMP: 0 };
+                const labNames = { VMX: [], GDL: [], CMP: [] };
+                
+                children.forEach(m => { 
+                    const lc = m.options.labCode; 
+                    const name = m.options.clinicName || 'Clínica';
+                    if(lc) {
+                        labCounts[lc]++;
+                        if (labNames[lc].length < 5) labNames[lc].push(name);
+                    }
+                });
+                
+                let content = `<div class="p-3 min-w-[200px] max-w-[250px]">
+                    <div class="text-[10px] font-bold text-slate-400 mb-2 border-b pb-1 uppercase tracking-wider">Desglose de zona</div>`;
+                
+                ['VMX', 'GDL', 'CMP'].forEach(lc => {
+                    if (labCounts[lc] > 0) {
+                        const color = labs[lc].color;
+                        content += `
+                            <div class="mb-2 last:mb-0">
+                                <div class="flex justify-between items-center text-xs font-bold text-slate-700 mb-1">
+                                    <span style="color:${color}">${labs[lc].name}</span>
+                                    <span class="bg-slate-100 px-1.5 py-0.5 rounded text-[10px]">${labCounts[lc]}</span>
+                                </div>
+                                <div class="pl-2 border-l-2 border-slate-100 text-[9px] text-slate-500 space-y-0.5">
+                                    ${labNames[lc].map(n => `<div class="truncate">• ${n}</div>`).join('')}
+                                    ${labCounts[lc] > 5 ? `<div class="italic text-slate-400">+ ${labCounts[lc] - 5} más...</div>` : ''}
+                                </div>
+                            </div>
+                        `;
+                    }
+                });
+                content += `</div>`;
+
+                L.tooltip({
+                    direction: 'top',
+                    className: 'custom-map-tooltip',
+                    offset: [0, -20],
+                    opacity: 1
+                })
+                .setContent(content)
+                .setLatLng(cluster.getLatLng())
+                .addTo(mapObj);
+            });
+
+            markersClusterGroup.on('clustermouseout', function (a) {
+                mapObj.eachLayer(function(layer) {
+                    if(layer instanceof L.Tooltip && layer.options.className === 'custom-map-tooltip') {
+                        mapObj.removeLayer(layer);
+                    }
+                });
+            });
+            
+            filtered.forEach(item => {
+                const idx = clinicsMaster.indexOf(item);
+                const log = getLogistics(item, idx);
+                const color = labs[log.lab].color;
+                
+                const marker = L.circleMarker([log.lat, log.lon], {
+                    radius: 6, 
+                    fillColor: color, 
+                    color: '#fff', 
+                    weight: 2, 
+                    opacity: 1, 
+                    fillOpacity: 1,
+                    labCode: log.lab,
+                    clinicName: formatText(item[0]) // Pass name for cluster tooltip
+                });
+
+                const popupContent = `
+                    <div class="p-2 min-w-[180px] font-sans">
+                        <div class="font-bold text-slate-800 text-xs border-b pb-1 mb-1">${formatText(item[0])}</div>
+                        <div class="text-[10px] text-slate-500 leading-tight mb-2">${formatText(item[3])}</div>
+                        <div class="flex items-center gap-2">
+                             <span class="text-[9px] font-bold text-white px-2 py-0.5 rounded-md shadow-sm" style="background-color:${color}">${labs[log.lab].name}</span>
+                             <span class="text-[9px] font-bold text-slate-400 border px-1.5 py-0.5 rounded bg-white">${log.dist} km</span>
+                        </div>
+                    </div>
+                `;
+
+                marker.bindTooltip(popupContent, { 
+                    direction: 'top', 
+                    className: 'custom-map-tooltip',
+                    offset: [0, -10],
+                    opacity: 1
+                });
+                
+                marker.on('click', function() {
+                    mapObj.setView([log.lat, log.lon], 10); 
+                });
+                
+                markersClusterGroup.addLayer(marker);
+            });
+
+            mapObj.addLayer(markersClusterGroup);
+        }
+
+        function toggleConfig() {
+            const modal = document.getElementById('configModal');
+            const content = document.getElementById('configContent');
+            if (modal.classList.contains('hidden')) {
+                modal.classList.remove('hidden');
+                document.getElementById('localRadVMX').value = appConfig.localRadius.VMX;
+                document.getElementById('localRadGDL').value = appConfig.localRadius.GDL;
+                document.getElementById('localRadCMP').value = appConfig.localRadius.CMP;
+                
+                document.getElementById('inputCapVMX').value = appConfig.goals.VMX;
+                document.getElementById('numCapVMX').value = appConfig.goals.VMX;
+                document.getElementById('inputCapGDL').value = appConfig.goals.GDL;
+                document.getElementById('numCapGDL').value = appConfig.goals.GDL;
+                document.getElementById('inputCapCMP').value = appConfig.goals.CMP;
+                document.getElementById('numCapCMP').value = appConfig.goals.CMP;
+                document.getElementById('inputBalance').value = appConfig.balanceFactor;
+                updateBalanceLabel(appConfig.balanceFactor);
+                setTimeout(() => { modal.classList.remove('opacity-0'); content.classList.remove('scale-95'); }, 10);
+            } else {
+                modal.classList.add('opacity-0'); content.classList.add('scale-95');
+                setTimeout(() => modal.classList.add('hidden'), 200);
+            }
+        }
+
+        // ... (resto de funciones config y export se mantienen igual) ...
+        function updateBalanceLabel(val) {
+            const lbl = document.getElementById('lblBalanceStr');
+            if (val == 0) { lbl.textContent = "Apagado (Solo distancia)"; lbl.className = "text-[10px] font-bold text-slate-500 bg-slate-100 shadow-sm px-3 py-1.5 rounded-lg uppercase tracking-wide"; }
+            else if (val <= 2) { lbl.textContent = "Balanceo suave"; lbl.className = "text-[10px] font-bold text-emerald-600 bg-emerald-50 shadow-sm px-3 py-1.5 rounded-lg uppercase tracking-wide border border-emerald-100"; }
+            else if (val <= 4) { lbl.textContent = "Balanceo fuerte"; lbl.className = "text-[10px] font-bold text-blue-600 bg-blue-50 shadow-sm px-3 py-1.5 rounded-lg uppercase tracking-wide border border-blue-100"; }
+            else { lbl.textContent = "Balanceo extremo"; lbl.className = "text-[10px] font-bold text-purple-600 bg-purple-50 shadow-sm px-3 py-1.5 rounded-lg uppercase tracking-wide border border-purple-100"; }
+        }
+
+        document.getElementById('inputBalance').addEventListener('input', (e) => updateBalanceLabel(e.target.value));
+
+        function saveConfig() {
+            // Guardar configuración de radios individuales
+            appConfig.localRadius.VMX = parseInt(document.getElementById('localRadVMX').value) || 20;
+            appConfig.localRadius.GDL = parseInt(document.getElementById('localRadGDL').value) || 25;
+            appConfig.localRadius.CMP = parseInt(document.getElementById('localRadCMP').value) || 70;
+
+            appConfig.goals.VMX = parseInt(document.getElementById('numCapVMX').value);
+            appConfig.goals.GDL = parseInt(document.getElementById('numCapGDL').value);
+            appConfig.goals.CMP = parseInt(document.getElementById('numCapCMP').value);
+            appConfig.balanceFactor = parseInt(document.getElementById('inputBalance').value);
+            localStorage.setItem(CONFIG_STORAGE_KEY, JSON.stringify(appConfig));
+            
+            document.getElementById('meta-vmx-txt').textContent = appConfig.goals.VMX.toLocaleString('en-US');
+            document.getElementById('meta-gdl-txt').textContent = appConfig.goals.GDL.toLocaleString('en-US');
+            document.getElementById('meta-cmp-txt').textContent = appConfig.goals.CMP.toLocaleString('en-US');
+            
+            toggleConfig(); calculateAssignments(); updateSummaries(); renderList();
+            if(activeTab === 'mapa') drawMap();
+        }
+        
+        function exportToExcel() {
+            const dataToExport = getFilteredData(activeTab); 
+            let ws_data = [];
+
+            if (activeTab === 'consulta') {
+                ws_data.push(["Sucursal", "Región", "Estado", "Domicilio", "Laboratorio", "Nivel Servicio", "Proveedor", "Distancia (km)", "Tiempo (h)", "Vol Total", "Vol Proc", "Vol Term", "Tipo Asignación"]);
+                
+                dataToExport.forEach(item => {
+                    const idx = clinicsMaster.indexOf(item);
+                    const log = getLogistics(item, idx);
+                    const timeData = calcTravelTime(log.dist, log.srvTag);
+                    
+                    ws_data.push([
+                        item[0], item[1], item[2], item[3],
+                        labs[log.lab].name, log.srvTag, log.prov, log.dist,
+                        timeData.exact, item[4], item[5], item[6], log.assignType
+                    ]);
+                });
+            } else if (activeTab === 'comparativa') {
+                ws_data.push(["Sucursal", "Estado", "Laboratorio Asignado", "Distancia CMP (km)", "Distancia GDL (km)", "Distancia VMX (km)", "Tipo Asignación"]);
+                
+                dataToExport.forEach(item => {
+                    const idx = clinicsMaster.indexOf(item);
+                    const log = getLogistics(item, idx);
+                    const lat = log.lat; const lon = log.lon;
+                    const dCMP = calcRealDist(lat, lon, labs.CMP.pos[0], labs.CMP.pos[1]);
+                    const dGDL = calcRealDist(lat, lon, labs.GDL.pos[0], labs.GDL.pos[1]);
+                    const dVMX = calcRealDist(lat, lon, labs.VMX.pos[0], labs.VMX.pos[1]);
+                    
+                    ws_data.push([
+                        item[0], item[2], labs[log.lab].name, dCMP, dGDL, dVMX, log.assignType
+                    ]);
+                });
+            } else {
+                alert("La exportación directa desde el mapa no está disponible. Por favor utiliza la vista de 'Directorio clínicas' o 'Comparativa de red'.");
+                return;
+            }
+
+            const wb = XLSX.utils.book_new();
+            const ws = XLSX.utils.aoa_to_sheet(ws_data);
+            XLSX.utils.book_append_sheet(wb, ws, `Exportación_${activeTab}`);
+            XLSX.utils.book_append_sheet(wb, ws, `Exportación_${activeTab}`);
+            XLSX.writeFile(wb, `Reporte_Logistica_${activeTab}_${new Date().toISOString().slice(0,10)}.xlsx`);
+        }
+
+        const syncInputs = (sliderId, numId) => {
+            const slider = document.getElementById(sliderId); const num = document.getElementById(numId);
+            slider.addEventListener('input', (e) => num.value = e.target.value);
+            num.addEventListener('input', (e) => slider.value = e.target.value);
+        };
+        // syncInputs removed for Local Radius as sliders are gone
+        syncInputs('inputCapVMX', 'numCapVMX'); syncInputs('inputCapGDL', 'numCapGDL'); syncInputs('inputCapCMP', 'numCapCMP');
+
+        window.onload = () => { 
+            calculateAssignments(); 
+            populateFilters(); 
+            updateSummaries(); 
+            renderList(); 
+            lucide.createIcons(); 
+            
+            if (GOOGLE_SHEET_CSV_URL && GOOGLE_SHEET_CSV_URL !== "PEGAR_TU_ENLACE_CSV_AQUI") {
+                loadFromGoogleDrive(); 
+            }
+        };
+    </script>
+</body>
+</html>
